@@ -2,6 +2,7 @@ package com.resomi.tinygamez.colorlinez.ui.game
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,9 +25,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -64,17 +70,41 @@ private val SCORING_TIERS: List<Pair<String, String>> = listOf(
 @Composable
 fun RulesDialog(
     onDismissRequest: () -> Unit,
+    onStartNewGame: () -> Unit = {},
+    onToggleMute: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        val dialogFocusRequester = remember { FocusRequester() }
+        val gotItFocusRequester = remember { FocusRequester() }
+        val windowInfo = LocalWindowInfo.current
+
+        LaunchedEffect(windowInfo.isWindowFocused) {
+            if (windowInfo.isWindowFocused) {
+                runCatching { dialogFocusRequester.requestFocus() }
+                runCatching { gotItFocusRequester.requestFocus() }
+            }
+        }
+
         Box(
-            modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = modifier
+                .globalGameShortcuts(
+                    onNewGame = onStartNewGame,
+                    onToggleMute = onToggleMute,
+                )
+                .dialogEscapeToDismiss(onDismissRequest = onDismissRequest)
+                .focusRequester(dialogFocusRequester)
+                .focusable()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            RulesDialogCard(onDismissRequest = onDismissRequest)
+            RulesDialogCard(
+                onDismissRequest = onDismissRequest,
+                gotItFocusRequester = gotItFocusRequester,
+            )
         }
     }
 }
@@ -82,6 +112,7 @@ fun RulesDialog(
 @Composable
 internal fun RulesDialogCard(
     onDismissRequest: () -> Unit,
+    gotItFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ) {
     val onSurface = MaterialTheme.colorScheme.onSurface
@@ -240,11 +271,17 @@ internal fun RulesDialogCard(
                 color = onSurfaceVariant,
             )
 
+            val buttonFocusModifier = if (gotItFocusRequester != null) {
+                Modifier.focusRequester(gotItFocusRequester)
+            } else {
+                Modifier
+            }
             Button(
                 onClick = onDismissRequest,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
+                    .then(buttonFocusModifier)
                     .testTag(RulesDialogTestTags.BTN_GOT_IT),
                 shape = RoundedCornerShape(999.dp),
                 contentPadding = PaddingValues(vertical = 12.dp, horizontal = 16.dp),

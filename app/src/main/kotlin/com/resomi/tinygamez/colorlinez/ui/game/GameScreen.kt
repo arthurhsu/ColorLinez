@@ -22,14 +22,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,6 +61,7 @@ fun GameScreen(
         uiState = uiState,
         hingeLayout = hingeLayout,
         onCellActivated = viewModel::onCellActivated,
+        onClearSelection = viewModel::clearSelection,
         onToggleMute = viewModel::toggleMute,
         onStartNewGame = viewModel::startNewGame,
         onConfettiFinished = viewModel::onConfettiConsumed,
@@ -70,20 +75,29 @@ fun GameScreenContent(
     uiState: GameUiState,
     hingeLayout: HingeLayout? = null,
     onCellActivated: (GridPos) -> Unit,
+    onClearSelection: () -> Unit = {},
     onToggleMute: () -> Unit,
     onStartNewGame: () -> Unit,
     onConfettiFinished: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var isRulesDialogOpen by rememberSaveable { mutableStateOf(false) }
+    var keyboardFocusPos by remember { mutableStateOf<GridPos?>(null) }
+    val boardFocusRequester = remember { FocusRequester() }
 
     val handleStartNewGame: () -> Unit = {
         isRulesDialogOpen = false
+        keyboardFocusPos = null
         onStartNewGame()
     }
 
     Surface(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .globalGameShortcuts(
+                onNewGame = handleStartNewGame,
+                onToggleMute = onToggleMute,
+            ),
         color = MaterialTheme.colorScheme.background,
     ) {
         if (!uiState.isLoaded) {
@@ -117,6 +131,10 @@ fun GameScreenContent(
                 LayoutMode.STACKED -> StackedGameLayout(
                     uiState = uiState,
                     metrics = metrics,
+                    keyboardFocusPos = keyboardFocusPos,
+                    boardFocusRequester = boardFocusRequester,
+                    onKeyboardFocusChange = { keyboardFocusPos = it },
+                    onClearSelection = onClearSelection,
                     onCellActivated = onCellActivated,
                     onToggleMute = onToggleMute,
                     onOpenRules = { isRulesDialogOpen = true },
@@ -127,6 +145,10 @@ fun GameScreenContent(
                     uiState = uiState,
                     metrics = metrics,
                     availableHeight = maxHeight,
+                    keyboardFocusPos = keyboardFocusPos,
+                    boardFocusRequester = boardFocusRequester,
+                    onKeyboardFocusChange = { keyboardFocusPos = it },
+                    onClearSelection = onClearSelection,
                     onCellActivated = onCellActivated,
                     onToggleMute = onToggleMute,
                     onOpenRules = { isRulesDialogOpen = true },
@@ -136,6 +158,10 @@ fun GameScreenContent(
                 LayoutMode.BOOK_HINGE -> BookHingeGameLayout(
                     uiState = uiState,
                     metrics = metrics,
+                    keyboardFocusPos = keyboardFocusPos,
+                    boardFocusRequester = boardFocusRequester,
+                    onKeyboardFocusChange = { keyboardFocusPos = it },
+                    onClearSelection = onClearSelection,
                     onCellActivated = onCellActivated,
                     onToggleMute = onToggleMute,
                     onOpenRules = { isRulesDialogOpen = true },
@@ -145,16 +171,31 @@ fun GameScreenContent(
                 LayoutMode.TABLETOP_HINGE -> TabletopHingeGameLayout(
                     uiState = uiState,
                     metrics = metrics,
+                    keyboardFocusPos = keyboardFocusPos,
+                    boardFocusRequester = boardFocusRequester,
+                    onKeyboardFocusChange = { keyboardFocusPos = it },
+                    onClearSelection = onClearSelection,
                     onCellActivated = onCellActivated,
                     onToggleMute = onToggleMute,
                     onOpenRules = { isRulesDialogOpen = true },
                     onStartNewGame = handleStartNewGame,
                 )
             }
+
+            val windowInfo = LocalWindowInfo.current
+            LaunchedEffect(windowInfo.isWindowFocused, metrics.mode, isRulesDialogOpen, uiState.isGameOver) {
+                if (windowInfo.isWindowFocused && !isRulesDialogOpen && !uiState.isGameOver) {
+                    runCatching { boardFocusRequester.requestFocus() }
+                }
+            }
         }
 
         if (isRulesDialogOpen && !uiState.isGameOver) {
-            RulesDialog(onDismissRequest = { isRulesDialogOpen = false })
+            RulesDialog(
+                onDismissRequest = { isRulesDialogOpen = false },
+                onStartNewGame = handleStartNewGame,
+                onToggleMute = onToggleMute,
+            )
         }
 
         if (uiState.isGameOver) {
@@ -166,6 +207,7 @@ fun GameScreenContent(
                 confettiEventId = uiState.confettiEventId,
                 onConfettiFinished = onConfettiFinished,
                 onStartNewGame = handleStartNewGame,
+                onToggleMute = onToggleMute,
             )
         }
     }
@@ -175,6 +217,10 @@ fun GameScreenContent(
 private fun StackedGameLayout(
     uiState: GameUiState,
     metrics: AdaptiveLayoutMetrics,
+    keyboardFocusPos: GridPos?,
+    boardFocusRequester: FocusRequester,
+    onKeyboardFocusChange: (GridPos?) -> Unit,
+    onClearSelection: () -> Unit,
     onCellActivated: (GridPos) -> Unit,
     onToggleMute: () -> Unit,
     onOpenRules: () -> Unit,
@@ -240,6 +286,10 @@ private fun StackedGameLayout(
                 shakingPos = uiState.shakingPos,
                 floatingScore = uiState.floatingScore,
                 onCellClick = onCellActivated,
+                keyboardFocusPos = keyboardFocusPos,
+                onKeyboardFocusChange = onKeyboardFocusChange,
+                onClearSelection = onClearSelection,
+                boardFocusRequester = boardFocusRequester,
             )
         }
 
@@ -256,6 +306,10 @@ private fun WideGameLayout(
     uiState: GameUiState,
     metrics: AdaptiveLayoutMetrics,
     availableHeight: Dp,
+    keyboardFocusPos: GridPos?,
+    boardFocusRequester: FocusRequester,
+    onKeyboardFocusChange: (GridPos?) -> Unit,
+    onClearSelection: () -> Unit,
     onCellActivated: (GridPos) -> Unit,
     onToggleMute: () -> Unit,
     onOpenRules: () -> Unit,
@@ -308,6 +362,10 @@ private fun WideGameLayout(
                 shakingPos = uiState.shakingPos,
                 floatingScore = uiState.floatingScore,
                 onCellClick = onCellActivated,
+                keyboardFocusPos = keyboardFocusPos,
+                onKeyboardFocusChange = onKeyboardFocusChange,
+                onClearSelection = onClearSelection,
+                boardFocusRequester = boardFocusRequester,
             )
 
             SideHudPanel(
@@ -331,6 +389,10 @@ private fun WideGameLayout(
 private fun BookHingeGameLayout(
     uiState: GameUiState,
     metrics: AdaptiveLayoutMetrics,
+    keyboardFocusPos: GridPos?,
+    boardFocusRequester: FocusRequester,
+    onKeyboardFocusChange: (GridPos?) -> Unit,
+    onClearSelection: () -> Unit,
     onCellActivated: (GridPos) -> Unit,
     onToggleMute: () -> Unit,
     onOpenRules: () -> Unit,
@@ -356,6 +418,10 @@ private fun BookHingeGameLayout(
                     shakingPos = uiState.shakingPos,
                     floatingScore = uiState.floatingScore,
                     onCellClick = onCellActivated,
+                    keyboardFocusPos = keyboardFocusPos,
+                    onKeyboardFocusChange = onKeyboardFocusChange,
+                    onClearSelection = onClearSelection,
+                    boardFocusRequester = boardFocusRequester,
                 )
             } else {
                 SideHudPanel(
@@ -407,6 +473,10 @@ private fun BookHingeGameLayout(
                     shakingPos = uiState.shakingPos,
                     floatingScore = uiState.floatingScore,
                     onCellClick = onCellActivated,
+                    keyboardFocusPos = keyboardFocusPos,
+                    onKeyboardFocusChange = onKeyboardFocusChange,
+                    onClearSelection = onClearSelection,
+                    boardFocusRequester = boardFocusRequester,
                 )
             }
         }
@@ -417,6 +487,10 @@ private fun BookHingeGameLayout(
 private fun TabletopHingeGameLayout(
     uiState: GameUiState,
     metrics: AdaptiveLayoutMetrics,
+    keyboardFocusPos: GridPos?,
+    boardFocusRequester: FocusRequester,
+    onKeyboardFocusChange: (GridPos?) -> Unit,
+    onClearSelection: () -> Unit,
     onCellActivated: (GridPos) -> Unit,
     onToggleMute: () -> Unit,
     onOpenRules: () -> Unit,
@@ -441,6 +515,10 @@ private fun TabletopHingeGameLayout(
                 shakingPos = uiState.shakingPos,
                 floatingScore = uiState.floatingScore,
                 onCellClick = onCellActivated,
+                keyboardFocusPos = keyboardFocusPos,
+                onKeyboardFocusChange = onKeyboardFocusChange,
+                onClearSelection = onClearSelection,
+                boardFocusRequester = boardFocusRequester,
             )
         }
 

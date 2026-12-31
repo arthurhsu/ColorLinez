@@ -8,6 +8,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
@@ -75,6 +77,7 @@ fun GameOverDialog(
     confettiEventId: Long?,
     onConfettiFinished: (Long) -> Unit,
     onStartNewGame: () -> Unit,
+    onToggleMute: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Dialog(
@@ -85,8 +88,26 @@ fun GameOverDialog(
             usePlatformDefaultWidth = false,
         ),
     ) {
+        val dialogFocusRequester = remember { FocusRequester() }
+        val newGameFocusRequester = remember { FocusRequester() }
+        val windowInfo = LocalWindowInfo.current
+
+        LaunchedEffect(windowInfo.isWindowFocused) {
+            if (windowInfo.isWindowFocused) {
+                runCatching { dialogFocusRequester.requestFocus() }
+                runCatching { newGameFocusRequester.requestFocus() }
+            }
+        }
+
         Box(
-            modifier = modifier.fillMaxSize(),
+            modifier = modifier
+                .fillMaxSize()
+                .globalGameShortcuts(
+                    onNewGame = onStartNewGame,
+                    onToggleMute = onToggleMute,
+                )
+                .focusRequester(dialogFocusRequester)
+                .focusable(),
             contentAlignment = Alignment.Center,
         ) {
             if (isNewBest && confettiEventId != null) {
@@ -107,7 +128,7 @@ fun GameOverDialog(
                     prevBestBeforeRun = prevBestBeforeRun,
                     isNewBest = isNewBest,
                     onStartNewGame = onStartNewGame,
-                    requestInitialFocus = true,
+                    newGameFocusRequester = newGameFocusRequester,
                 )
             }
         }
@@ -121,15 +142,9 @@ internal fun GameOverDialogCard(
     prevBestBeforeRun: Int,
     isNewBest: Boolean,
     onStartNewGame: () -> Unit,
-    requestInitialFocus: Boolean = false,
+    newGameFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ) {
-    val newGameFocusRequester = remember { FocusRequester() }
-    if (requestInitialFocus) {
-        LaunchedEffect(Unit) {
-            runCatching { newGameFocusRequester.requestFocus() }
-        }
-    }
 
     val title = if (isNewBest) "Congratulations!" else "Game Over"
     val delta = score - prevBestBeforeRun
@@ -195,12 +210,17 @@ internal fun GameOverDialogCard(
                 )
             }
 
+            val buttonFocusModifier = if (newGameFocusRequester != null) {
+                Modifier.focusRequester(newGameFocusRequester)
+            } else {
+                Modifier
+            }
             Button(
                 onClick = onStartNewGame,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .focusRequester(newGameFocusRequester)
+                    .then(buttonFocusModifier)
                     .testTag(GameOverDialogTestTags.BTN_NEW_GAME),
                 shape = RoundedCornerShape(999.dp),
                 contentPadding = PaddingValues(vertical = 12.dp, horizontal = 16.dp),

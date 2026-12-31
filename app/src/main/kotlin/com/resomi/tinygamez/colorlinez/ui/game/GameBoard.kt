@@ -14,6 +14,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -86,6 +90,10 @@ fun GameBoard(
     shakingPos: GridPos?,
     floatingScore: FloatingScore?,
     onCellClick: (GridPos) -> Unit,
+    keyboardFocusPos: GridPos? = null,
+    onKeyboardFocusChange: (GridPos?) -> Unit = {},
+    onClearSelection: () -> Unit = {},
+    boardFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ) {
     val boardColors = LocalBoardColors.current
@@ -105,19 +113,30 @@ fun GameBoard(
     }
 
     var hoveredPos by remember { mutableStateOf<GridPos?>(null) }
-    val handleHoverEnter: (GridPos) -> Unit = remember { { pos -> hoveredPos = pos } }
+    val handleHoverEnter: (GridPos) -> Unit = remember(onKeyboardFocusChange) {
+        { pos ->
+            hoveredPos = pos
+            onKeyboardFocusChange(null)
+        }
+    }
     val handleHoverExit: (GridPos) -> Unit = remember {
         { exited -> if (hoveredPos == exited) hoveredPos = null }
     }
+    val handleCellClick: (GridPos) -> Unit = remember(onCellClick, onKeyboardFocusChange) {
+        { pos ->
+            onKeyboardFocusChange(null)
+            onCellClick(pos)
+        }
+    }
 
-    val hoverPreview = remember(board, selectedPos, hoveredPos) {
-        val target = hoveredPos
-        if (selectedPos != null && target != null && board[target] == null) {
-            val path = GameEngine.findShortestPath(board, selectedPos, target)
+    val previewTarget = hoveredPos ?: keyboardFocusPos
+    val hoverPreview = remember(board, selectedPos, previewTarget) {
+        if (selectedPos != null && previewTarget != null && board[previewTarget] == null) {
+            val path = GameEngine.findShortestPath(board, selectedPos, previewTarget)
             if (path != null) {
                 HoverPreviewState(pathCells = path.toSet(), blockedPos = null)
             } else {
-                HoverPreviewState(pathCells = emptySet(), blockedPos = target)
+                HoverPreviewState(pathCells = emptySet(), blockedPos = previewTarget)
             }
         } else {
             HoverPreviewState.EMPTY
@@ -129,8 +148,23 @@ fun GameBoard(
     val orbSize = (cellSize * 0.76f).coerceAtLeast(10.dp)
     val pathDotSize = (cellSize * 0.22f).coerceIn(5.dp, 10.dp)
 
+    val focusModifier = if (boardFocusRequester != null) {
+        Modifier.focusRequester(boardFocusRequester)
+    } else {
+        Modifier
+    }
+
     Box(
         modifier = modifier
+            .boardKeyboardNavigation(
+                keyboardFocusPos = keyboardFocusPos,
+                hasSelectedBall = selectedPos != null,
+                onKeyboardFocusChange = onKeyboardFocusChange,
+                onActivateCell = onCellClick,
+                onClearSelection = onClearSelection,
+            )
+            .then(focusModifier)
+            .focusable()
             .size(boardSize)
             .testTag(BoardTestTags.BOARD_SURFACE)
             .shadow(elevation = 8.dp, shape = boardShape)
@@ -167,6 +201,8 @@ fun GameBoard(
                         val isClearing = pos in clearingPositions
                         val isShaking = shakingPos == pos
                         val isHovered = hoveredPos == pos
+                        val isKeyboardFocused = keyboardFocusPos == pos
+                        val isPreviewTarget = previewTarget == pos
                         val isPathStep = pos in hoverPreview.pathCells
                         val isHoverBlocked = hoverPreview.blockedPos == pos
                         val pointerIcon = when {
@@ -186,12 +222,14 @@ fun GameBoard(
                             isClearing = isClearing,
                             isShaking = isShaking,
                             isHovered = isHovered,
+                            isKeyboardFocused = isKeyboardFocused,
+                            isPreviewTarget = isPreviewTarget,
                             isPathStep = isPathStep,
                             isHoverBlocked = isHoverBlocked,
                             pointerIcon = pointerIcon,
                             onHoverEnter = handleHoverEnter,
                             onHoverExit = handleHoverExit,
-                            onCellClick = onCellClick,
+                            onCellClick = handleCellClick,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxSize(),
@@ -232,6 +270,8 @@ private fun BoardCell(
     isClearing: Boolean,
     isShaking: Boolean,
     isHovered: Boolean,
+    isKeyboardFocused: Boolean,
+    isPreviewTarget: Boolean,
     isPathStep: Boolean,
     isHoverBlocked: Boolean,
     pointerIcon: PointerIcon,
@@ -270,11 +310,12 @@ private fun BoardCell(
         (pos.row + pos.col) % 2 == 1 -> boardColors.cellAlt
         else -> boardColors.cellBg
     }
-    val borderColor = if (isSelected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        boardColors.cellBorder
+    val borderColor = when {
+        isKeyboardFocused -> boardColors.kbFocusRing
+        isSelected -> MaterialTheme.colorScheme.primary
+        else -> boardColors.cellBorder
     }
+    val borderWidth = if (isKeyboardFocused) 2.dp else 1.dp
 
     val cellDescription = if (ballColor != null) {
         "Row ${pos.row + 1}, Column ${pos.col + 1}, ${ballColor.displayName()} ball"
@@ -288,7 +329,7 @@ private fun BoardCell(
             .testTag(BoardTestTags.cell(pos.row, pos.col))
             .clip(cellShape)
             .background(backgroundColor)
-            .border(BorderStroke(1.dp, borderColor), cellShape)
+            .border(BorderStroke(borderWidth, borderColor), cellShape)
             .pointerHoverIcon(pointerIcon)
             .pointerInput(pos) {
                 awaitPointerEventScope {
@@ -305,6 +346,7 @@ private fun BoardCell(
                 contentDescription = cellDescription
                 selected = isSelected
             }
+            .focusProperties { canFocus = false }
             .clickable(role = Role.Button) { onCellClick(pos) },
         contentAlignment = Alignment.Center,
     ) {
@@ -323,7 +365,7 @@ private fun BoardCell(
                     .clip(CircleShape)
                     .background(
                         MaterialTheme.colorScheme.primary.copy(
-                            alpha = if (isHovered) 0.85f else 0.45f,
+                            alpha = if (isPreviewTarget) 0.85f else 0.45f,
                         ),
                     ),
             )
