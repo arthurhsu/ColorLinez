@@ -108,3 +108,21 @@ class Board(cells: List<BallColor?> = List(CELL_COUNT) { null }) {
         val EMPTY: Board = Board()
     }
 }
+
+/** A connected same-color group of balls cleared together, sorted row-major. */
+data class LineClearGroup(
+    val color: BallColor,
+    val positions: List<GridPos>,
+    val points: Int,
+) {
+    init {
+        require(positions.size >= GameEngine.MIN_LINE_LENGTH) {
+            "LineClearGroup must contain at least ${GameEngine.MIN_LINE_LENGTH} positions"
+        }
+        require(points >= 0) { "Points must be non-negative, got $points" }
+    }
+
+    /** Deterministic anchor cell used to position the floating score toast. */
+    val anchorPos: GridPos
+        get() = positions[positions.size / 2]
+}
