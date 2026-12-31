@@ -1,8 +1,11 @@
 package com.resomi.tinygamez.colorlinez.domain
 
+import kotlin.random.Random
+
 /** Pure Kotlin rules engine for ColorLinez. */
 object GameEngine {
     const val MIN_LINE_LENGTH: Int = 5
+    const val SPAWN_COUNT: Int = 3
 
     private val ORTHOGONAL_DIRS: Array<IntArray> = arrayOf(
         intArrayOf(-1, 0),
@@ -100,6 +103,93 @@ object GameEngine {
 
         groups.sortBy { it.positions.first() }
         return groups
+    }
+
+    /**
+     * Validates and applies a player move from [from] to [to]. Returns `null` if no
+     * valid 4-way path exists. If clearing removes all balls from the board, spawns
+     * [nextColors] onto 3 random cells so the player always has movable balls.
+     */
+    fun applyPlayerMove(
+        board: Board,
+        from: GridPos,
+        to: GridPos,
+        nextColors: List<BallColor>,
+        random: Random = Random.Default,
+    ): MoveResult? {
+        require(nextColors.size == SPAWN_COUNT) {
+            "Expected $SPAWN_COUNT previewed colors, got ${nextColors.size}"
+        }
+        val path = findShortestPath(board, from, to) ?: return null
+        val movingColor = board[from] ?: return null
+        val boardAfterMove = board.withCells(mapOf(from to null, to to movingColor))
+
+        val clearGroups = findLineClearGroups(boardAfterMove)
+        val boardAfterClear = clearGroups(boardAfterMove, clearGroups)
+        val totalPoints = clearGroups.sumOf { it.points }
+
+        if (clearGroups.isNotEmpty() && boardAfterClear.isEmpty) {
+            val (refilledBoard, refillPositions) = placeColorsRandomly(
+                board = boardAfterClear,
+                colors = nextColors,
+                random = random,
+            )
+            return MoveResult(
+                path = path,
+                boardAfterMove = boardAfterMove,
+                clearGroups = clearGroups,
+                boardAfterClear = boardAfterClear,
+                totalPoints = totalPoints,
+                emptyBoardRefillPositions = refillPositions,
+                boardAfterRefill = refilledBoard,
+                nextColorsAfterRefill = drawRandomColors(SPAWN_COUNT, random),
+            )
+        }
+
+        return MoveResult(
+            path = path,
+            boardAfterMove = boardAfterMove,
+            clearGroups = clearGroups,
+            boardAfterClear = boardAfterClear,
+            totalPoints = totalPoints,
+            emptyBoardRefillPositions = emptySet(),
+            boardAfterRefill = boardAfterClear,
+            nextColorsAfterRefill = null,
+        )
+    }
+
+    internal fun clearGroups(board: Board, groups: List<LineClearGroup>): Board {
+        if (groups.isEmpty()) return board
+        val removals = HashMap<GridPos, BallColor?>()
+        for (group in groups) {
+            for (pos in group.positions) {
+                removals[pos] = null
+            }
+        }
+        return board.withCells(removals)
+    }
+
+    internal fun drawRandomColors(count: Int, random: Random): List<BallColor> {
+        val allColors = BallColor.entries
+        return List(count) { allColors[random.nextInt(allColors.size)] }
+    }
+
+    internal fun placeColorsRandomly(
+        board: Board,
+        colors: List<BallColor>,
+        random: Random,
+    ): Pair<Board, Set<GridPos>> {
+        val available = board.emptyPositions().toMutableList()
+        val placements = LinkedHashMap<GridPos, BallColor?>()
+        val placedPositions = LinkedHashSet<GridPos>()
+        for (color in colors) {
+            if (available.isEmpty()) break
+            val pickIndex = random.nextInt(available.size)
+            val chosen = available.removeAt(pickIndex)
+            placements[chosen] = color
+            placedPositions.add(chosen)
+        }
+        return board.withCells(placements) to placedPositions
     }
 
     /**

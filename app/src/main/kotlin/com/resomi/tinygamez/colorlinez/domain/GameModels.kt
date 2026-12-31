@@ -126,3 +126,21 @@ data class LineClearGroup(
     val anchorPos: GridPos
         get() = positions[positions.size / 2]
 }
+
+/** Result of a valid player move, including any line clears and empty-board refill. */
+data class MoveResult(
+    val path: List<GridPos>,
+    val boardAfterMove: Board,
+    val clearGroups: List<LineClearGroup>,
+    val boardAfterClear: Board,
+    val totalPoints: Int,
+    val emptyBoardRefillPositions: Set<GridPos>,
+    val boardAfterRefill: Board,
+    val nextColorsAfterRefill: List<BallColor>?,
+) {
+    val didClear: Boolean
+        get() = clearGroups.isNotEmpty()
+
+    val clearedPositions: Set<GridPos>
+        get() = clearGroups.flatMapTo(LinkedHashSet()) { it.positions }
+}
