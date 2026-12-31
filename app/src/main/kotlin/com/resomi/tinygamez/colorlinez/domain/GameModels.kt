@@ -144,3 +144,30 @@ data class MoveResult(
     val clearedPositions: Set<GridPos>
         get() = clearGroups.flatMapTo(LinkedHashSet()) { it.positions }
 }
+
+/** Opening state of a newly started ColorLinez game. */
+data class InitialGameState(
+    val board: Board,
+    val spawnedPositions: Set<GridPos>,
+    val nextColors: List<BallColor>,
+)
+
+/** Result of the computer's 3-ball spawn, including lucky clears and game-over state. */
+data class SpawnResult(
+    val boardAfterSpawn: Board,
+    val spawnedPositions: Set<GridPos>,
+    val nextColors: List<BallColor>,
+    val luckyClearGroups: List<LineClearGroup>,
+    val boardAfterLuckyClears: Board,
+    val totalLuckyPoints: Int,
+    val emptyBoardRefillPositions: Set<GridPos>,
+    val finalBoard: Board,
+    val finalNextColors: List<BallColor>,
+    val isGameOver: Boolean,
+) {
+    val didLuckyClear: Boolean
+        get() = luckyClearGroups.isNotEmpty()
+
+    val luckyClearedPositions: Set<GridPos>
+        get() = luckyClearGroups.flatMapTo(LinkedHashSet()) { it.positions }
+}
