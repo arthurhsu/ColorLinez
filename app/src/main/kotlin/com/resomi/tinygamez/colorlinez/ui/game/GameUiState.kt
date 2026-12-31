@@ -4,6 +4,14 @@ import com.resomi.tinygamez.colorlinez.domain.BallColor
 import com.resomi.tinygamez.colorlinez.domain.Board
 import com.resomi.tinygamez.colorlinez.domain.GridPos
 
+/** Platform haptic cues emitted by [GameViewModel] and performed in the UI layer. */
+enum class HapticCue {
+    SELECT,
+    BLOCKED,
+    CLEAR,
+    HIGH_SCORE,
+}
+
 /** Transient floating score popup anchored over a cleared line on the board. */
 data class FloatingScore(
     val pos: GridPos,
@@ -58,6 +66,7 @@ data class GameUiState(
     val statusMessage: String = STATUS_SELECT_BALL,
     val isAnimating: Boolean = false,
     val isGameOver: Boolean = false,
+    val confettiEventId: Long? = null,
     val isMuted: Boolean = false,
     val isLoaded: Boolean = false,
 ) {

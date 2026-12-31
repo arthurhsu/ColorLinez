@@ -2,6 +2,9 @@ package com.resomi.tinygamez.colorlinez.ui.game
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.resomi.tinygamez.colorlinez.audio.NoOpSoundEffectsPlayer
+import com.resomi.tinygamez.colorlinez.audio.SoundCue
+import com.resomi.tinygamez.colorlinez.audio.SoundEffectsPlayer
 import com.resomi.tinygamez.colorlinez.data.ActiveGameSnapshot
 import com.resomi.tinygamez.colorlinez.data.GameStorage
 import com.resomi.tinygamez.colorlinez.data.LoadedGameState
@@ -14,19 +17,24 @@ import com.resomi.tinygamez.colorlinez.domain.LineClearGroup
 import java.io.IOException
 import kotlin.random.Random
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Orchestrates ColorLinez player turns, stepped animations, persistence, and resets. */
+/** Orchestrates ColorLinez player turns, stepped animations, persistence, feedback, and resets. */
 class GameViewModel internal constructor(
     private val engine: GameEngine,
     private val storage: GameStorage,
+    private val soundPlayer: SoundEffectsPlayer = NoOpSoundEffectsPlayer,
     private val random: Random,
     private val timings: AnimationTimings,
     initialStateOverride: GameUiState?,
@@ -34,11 +42,13 @@ class GameViewModel internal constructor(
     constructor(
         engine: GameEngine = GameEngine,
         storage: GameStorage = NoOpGameStorage,
+        soundPlayer: SoundEffectsPlayer = NoOpSoundEffectsPlayer,
         random: Random = Random.Default,
         timings: AnimationTimings = AnimationTimings.Default,
     ) : this(
         engine = engine,
         storage = storage,
+        soundPlayer = soundPlayer,
         random = random,
         timings = timings,
         initialStateOverride = null,
@@ -47,10 +57,17 @@ class GameViewModel internal constructor(
     private val _uiState = MutableStateFlow(GameUiState())
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
+    private val _hapticCues = MutableSharedFlow<HapticCue>(
+        extraBufferCapacity = 8,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+    val hapticCues: SharedFlow<HapticCue> = _hapticCues.asSharedFlow()
+
     private val saveMutex = Mutex()
     private var highWaterBestScore: Int = 0
     private var sessionId: Long = 0L
     private var nextFloatId: Long = 0L
+    private var nextConfettiId: Long = 0L
     private var turnJob: Job? = null
     private var spawnClearJob: Job? = null
     private var shakeJob: Job? = null
@@ -59,6 +76,7 @@ class GameViewModel internal constructor(
     init {
         if (initialStateOverride != null) {
             highWaterBestScore = initialStateOverride.bestScore
+            soundPlayer.setMuted(initialStateOverride.isMuted)
             _uiState.value = initialStateOverride
         } else {
             viewModelScope.launch {
@@ -81,6 +99,8 @@ class GameViewModel internal constructor(
                     )
                 }
             } else {
+                soundPlayer.play(SoundCue.SELECT)
+                emitHaptic(HapticCue.SELECT)
                 _uiState.update {
                     it.copy(
                         selectedPos = pos,
@@ -133,6 +153,7 @@ class GameViewModel internal constructor(
                 if (activeSession != sessionId) return@launch
                 animatedBoard = animatedBoard.withCells(mapOf(prevPos to null, step to movingColor))
                 prevPos = step
+                soundPlayer.play(SoundCue.HOP)
                 _uiState.update { it.copy(board = animatedBoard) }
                 if (stepDelay > 0L) delay(stepDelay)
             }
@@ -206,6 +227,7 @@ class GameViewModel internal constructor(
                 expectedSession = activeSession,
             )
 
+            soundPlayer.play(SoundCue.SPAWN)
             _uiState.update {
                 it.copy(
                     board = spawnResult.boardAfterSpawn,
@@ -243,14 +265,22 @@ class GameViewModel internal constructor(
                 spawnResult.didLuckyClear -> "Lucky clear (+${spawnResult.totalLuckyPoints})! Your turn"
                 else -> GameUiState.STATUS_SELECT_BALL
             }
+            val celebrateHighScore =
+                spawnResult.isGameOver && settledScore > 0 && settledScore > current.prevBestBeforeRun
+            val confettiId = if (celebrateHighScore) ++nextConfettiId else null
             _uiState.update {
                 it.copy(
                     board = spawnResult.finalBoard,
                     nextColors = spawnResult.finalNextColors,
                     isGameOver = spawnResult.isGameOver,
+                    confettiEventId = confettiId,
                     statusMessage = finalStatus,
                     isAnimating = false,
                 )
+            }
+            if (celebrateHighScore) {
+                soundPlayer.play(SoundCue.HIGH_SCORE_FANFARE)
+                emitHaptic(HapticCue.HIGH_SCORE)
             }
         }
     }
@@ -270,6 +300,7 @@ class GameViewModel internal constructor(
         val current = _uiState.value
         if (!current.isLoaded) return
         val newMuted = !current.isMuted
+        soundPlayer.setMuted(newMuted)
         _uiState.update { it.copy(isMuted = newMuted) }
         viewModelScope.launch {
             saveMutex.withLock {
@@ -282,6 +313,17 @@ class GameViewModel internal constructor(
         }
     }
 
+    fun onConfettiConsumed(eventId: Long) {
+        _uiState.update { state ->
+            if (state.confettiEventId == eventId) state.copy(confettiEventId = null) else state
+        }
+    }
+
+    /** Stops in-flight audio (such as high-score fanfare) when backgrounded without releasing. */
+    fun onAppBackgrounded() {
+        soundPlayer.cancelAll()
+    }
+
     fun startNewGame() {
         val current = _uiState.value
         if (!current.isLoaded) return
@@ -291,6 +333,11 @@ class GameViewModel internal constructor(
         )
     }
 
+    override fun onCleared() {
+        super.onCleared()
+        soundPlayer.release()
+    }
+
     private suspend fun loadInitialState() {
         val loaded = try {
             storage.load()
@@ -298,6 +345,7 @@ class GameViewModel internal constructor(
             LoadedGameState(activeGame = null, bestScore = 0, isMuted = false)
         }
         highWaterBestScore = maxOf(highWaterBestScore, loaded.bestScore)
+        soundPlayer.setMuted(loaded.isMuted)
         val saved = loaded.activeGame
         if (saved != null) {
             _uiState.value = GameUiState(
@@ -312,6 +360,7 @@ class GameViewModel internal constructor(
                     GameUiState.STATUS_SELECT_BALL
                 },
                 isGameOver = saved.isGameOver,
+                confettiEventId = null,
                 isMuted = loaded.isMuted,
                 isLoaded = true,
             )
@@ -329,6 +378,7 @@ class GameViewModel internal constructor(
     ) {
         sessionId++
         cancelTransientJobs()
+        soundPlayer.cancelAll()
 
         val activeSession = sessionId
         val initial = engine.createInitialState(random)
@@ -347,6 +397,7 @@ class GameViewModel internal constructor(
             statusMessage = GameUiState.STATUS_SELECT_BALL,
             isAnimating = false,
             isGameOver = false,
+            confettiEventId = null,
             isMuted = preservedMuted,
             isLoaded = true,
         )
@@ -408,6 +459,9 @@ class GameViewModel internal constructor(
             id = ++nextFloatId,
         )
 
+        soundPlayer.playClear(clearedSet.size)
+        emitHaptic(HapticCue.CLEAR)
+
         _uiState.update { state ->
             val newScore = state.score + totalPoints
             val newBest = maxOf(state.bestScore, newScore)
@@ -437,6 +491,7 @@ class GameViewModel internal constructor(
         nextColorsAfterRefill: List<BallColor>,
         activeSession: Long,
     ) {
+        soundPlayer.play(SoundCue.SPAWN)
         _uiState.update {
             it.copy(
                 board = boardAfterRefill,
@@ -452,6 +507,8 @@ class GameViewModel internal constructor(
     private fun triggerBlockedShake(pos: GridPos) {
         val activeSession = sessionId
         shakeJob?.cancel()
+        soundPlayer.play(SoundCue.BLOCKED)
+        emitHaptic(HapticCue.BLOCKED)
         _uiState.update {
             it.copy(
                 shakingPos = pos,
@@ -479,6 +536,12 @@ class GameViewModel internal constructor(
                     if (state.floatingScore?.id == popupId) state.copy(floatingScore = null) else state
                 }
             }
+        }
+    }
+
+    private fun emitHaptic(cue: HapticCue) {
+        if (!_uiState.value.isMuted) {
+            _hapticCues.tryEmit(cue)
         }
     }
 
