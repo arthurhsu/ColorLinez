@@ -1,0 +1,1748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ColorLinez — Adaptive UI Mock</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    /* Material 3 Light & Dark palettes scoped exclusively to the simulated Android viewport */
+    .m3-light {
+      --m3-bg: #F6F7FB;
+      --m3-surface: #FFFFFF;
+      --m3-surface-variant: #EAECEF;
+      --m3-surface-container: #EEF1F6;
+      --m3-board-frame: #DCE2EC;
+      --m3-cell-bg: #F8F9FC;
+      --m3-cell-alt: #F2F4F9;
+      --m3-cell-border: #D5DCE7;
+      --m3-cell-hover: #E3ECF9;
+      --m3-cell-blocked: #FBE9E7;
+      --m3-on-surface: #1A1C22;
+      --m3-on-surface-muted: #555D6E;
+      --m3-primary: #2D5BE3;
+      --m3-primary-container: #DCE5FF;
+      --m3-on-primary: #FFFFFF;
+      --m3-on-primary-container: #0D266B;
+      --m3-gold-bg: #FFF3CD;
+      --m3-gold-fg: #7A4F01;
+      --m3-gold-ring: rgba(245, 158, 11, 0.35);
+      --m3-outline: #C6CFDD;
+      --m3-shadow: rgba(18, 28, 52, 0.12);
+      --m3-cell-inset: rgba(20, 32, 60, 0.06);
+      --m3-scrim: rgba(15, 23, 42, 0.52);
+      --m3-orb-rim: rgba(15, 23, 42, 0.18);
+      --m3-kb-ring: #111827;
+    }
+
+    .m3-dark {
+      --m3-bg: #111318;
+      --m3-surface: #191C24;
+      --m3-surface-variant: #252A36;
+      --m3-surface-container: #1E222D;
+      --m3-board-frame: #272D3B;
+      --m3-cell-bg: #1A1F2B;
+      --m3-cell-alt: #1F2533;
+      --m3-cell-border: #2E3648;
+      --m3-cell-hover: #28344E;
+      --m3-cell-blocked: #382128;
+      --m3-on-surface: #ECEDF4;
+      --m3-on-surface-muted: #9BA3B7;
+      --m3-primary: #8AB4F8;
+      --m3-primary-container: #1E335C;
+      --m3-on-primary: #0B1B3B;
+      --m3-on-primary-container: #D8E6FF;
+      --m3-gold-bg: #3D2E0A;
+      --m3-gold-fg: #FDE047;
+      --m3-gold-ring: rgba(250, 204, 21, 0.38);
+      --m3-outline: #384155;
+      --m3-shadow: rgba(0, 0, 0, 0.45);
+      --m3-cell-inset: rgba(0, 0, 0, 0.28);
+      --m3-scrim: rgba(5, 8, 15, 0.74);
+      --m3-orb-rim: rgba(255, 255, 255, 0.26);
+      --m3-kb-ring: #FFFFFF;
+    }
+
+    /* Tactile glossy 3D sphere shading with Fresnel rim for crisp Light & Dark separation */
+    .orb {
+      position: relative;
+      border-radius: 9999px;
+      background: radial-gradient(
+        circle at 31% 27%,
+        var(--orb-hi) 0%,
+        var(--orb-mid) 37%,
+        var(--orb-lo) 65%,
+        var(--orb-rim, var(--orb-lo)) 79%
+      );
+      box-shadow:
+        0 0 0 1px var(--m3-orb-rim, rgba(128, 128, 128, 0.24)),
+        inset -2px -3px 5px rgba(0, 0, 0, 0.36),
+        inset 2px 2px 4px rgba(255, 255, 255, 0.44),
+        0 3px 6px rgba(0, 0, 0, 0.28);
+      transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 140ms ease;
+      will-change: transform;
+      pointer-events: none;
+    }
+
+    .orb::after {
+      content: "";
+      position: absolute;
+      top: 13%;
+      left: 18%;
+      width: 34%;
+      height: 21%;
+      border-radius: 9999px;
+      background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0) 75%);
+      transform: rotate(-28deg);
+      pointer-events: none;
+    }
+
+    .orb-selected {
+      animation: orbBounce 620ms ease-in-out infinite;
+    }
+
+    .orb-spawn {
+      animation: orbSpawn 260ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    .orb-clear {
+      animation: orbClear 280ms ease-in forwards;
+    }
+
+    @keyframes orbBounce {
+      0%, 100% { transform: translateY(0) scale(1.04); }
+      50% { transform: translateY(-13%) scale(1.08); }
+    }
+
+    @keyframes orbSpawn {
+      0% { transform: scale(0.12); opacity: 0.2; }
+      70% { transform: scale(1.12); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    @keyframes orbClear {
+      0% { transform: scale(1); opacity: 1; filter: brightness(1.35); }
+      45% { transform: scale(1.24); opacity: 0.95; filter: brightness(1.6); }
+      100% { transform: scale(0.05); opacity: 0; }
+    }
+
+    @keyframes cellShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-3px); }
+      50% { transform: translateX(3px); }
+      75% { transform: translateX(-2px); }
+    }
+
+    .cell-shake {
+      animation: cellShake 220ms ease-in-out;
+    }
+
+    @keyframes scoreFloat {
+      0% { transform: translate(-50%, -15%) scale(0.85); opacity: 0; }
+      20% { transform: translate(-50%, -55%) scale(1.08); opacity: 1; }
+      80% { transform: translate(-50%, -115%) scale(1); opacity: 1; }
+      100% { transform: translate(-50%, -150%) scale(0.95); opacity: 0; }
+    }
+
+    .score-float {
+      animation: scoreFloat 950ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+      pointer-events: none;
+    }
+
+    @keyframes trophyPop {
+      0% { transform: scale(0.3) rotate(-14deg); opacity: 0; }
+      60% { transform: scale(1.14) rotate(5deg); opacity: 1; }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+
+    @keyframes goldPulse {
+      0%, 100% { box-shadow: 0 0 0 0 var(--m3-gold-ring); }
+      50% { box-shadow: 0 0 0 12px rgba(245, 158, 11, 0); }
+    }
+
+    .trophy-hero {
+      animation: trophyPop 480ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards, goldPulse 1.8s ease-in-out 480ms infinite;
+    }
+
+    @keyframes confettiFall {
+      0% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; }
+      80% { opacity: 1; }
+      100% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(0.75); opacity: 0; }
+    }
+
+    .confetti-piece {
+      position: absolute;
+      border-radius: 2px;
+      pointer-events: none;
+      animation: confettiFall var(--dur) cubic-bezier(0.15, 0.72, 0.35, 1) var(--delay) forwards;
+    }
+
+    .device-shell {
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28), 0 0 0 1px rgba(128, 128, 128, 0.25);
+      transition: border-radius 180ms ease;
+    }
+
+    .cell-btn {
+      background-color: var(--m3-cell-bg);
+      box-shadow: inset 0 1px 2px var(--m3-cell-inset);
+      border: 1px solid var(--m3-cell-border);
+      transition: background-color 110ms ease, border-color 110ms ease;
+    }
+
+    .cell-btn.cell-alt {
+      background-color: var(--m3-cell-alt);
+    }
+
+    .cell-btn:hover {
+      background-color: var(--m3-cell-hover);
+    }
+
+    .cell-btn.cell-blocked-hover:hover {
+      background-color: var(--m3-cell-blocked);
+      cursor: not-allowed;
+    }
+
+    .cell-btn.cell-selected {
+      background-color: var(--m3-primary-container);
+      border-color: var(--m3-primary);
+    }
+
+    /* Double-ring keyboard focus remains unmistakable even on a selected ball */
+    .cell-btn.cell-kb-focus {
+      outline: 2px solid var(--m3-kb-ring);
+      outline-offset: -3px;
+      box-shadow: inset 0 0 0 2px var(--m3-primary);
+      z-index: 2;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background,#0F1117)] text-[var(--foreground,#F1F5F9)] antialiased m-0 p-0">
+  <div class="min-w-0 max-w-7xl mx-auto p-3 sm:p-4 space-y-3">
+    <!-- Studio Header & Controls -->
+    <div class="bg-[var(--card,#171A21)] border border-[var(--border,#2A303C)] rounded-xl p-3 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h1 class="text-base font-semibold tracking-tight text-[var(--foreground,#F1F5F9)]">
+            ColorLinez — Interactive Adaptive UI Mock
+          </h1>
+          <p class="text-xs text-[var(--muted-foreground,#94A3B8)]">
+            Playable Material 3 prototype across Phone, Foldable, Tablet &amp; Desktop viewports. Drag sliders to test live window resizing.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <button id="studioThemeLight" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border,#2A303C)] font-medium transition cursor-pointer">
+            Light M3
+          </button>
+          <button id="studioThemeDark" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border,#2A303C)] font-medium transition cursor-pointer">
+            Dark M3
+          </button>
+          <span class="mx-1 text-[var(--border,#2A303C)]" aria-hidden="true">|</span>
+          <button id="demoComboBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border,#2A303C)] bg-[var(--background,#0F1117)] hover:border-[var(--primary,#3B82F6)] transition cursor-pointer" title="Sandboxed 6-ball clear preview (does not affect your saved score)">
+            Demo 6-Line
+          </button>
+          <button id="demoGameOverBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border,#2A303C)] bg-[var(--background,#0F1117)] hover:border-[var(--primary,#3B82F6)] transition cursor-pointer" title="Sandboxed normal Game Over dialog preview">
+            Demo Game Over
+          </button>
+          <button id="demoHighScoreBtn" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border,#2A303C)] bg-[var(--background,#0F1117)] hover:border-[var(--primary,#3B82F6)] transition cursor-pointer" title="Sandboxed New High Score celebration dialog preview">
+            Demo High Score
+          </button>
+          <button id="exitDemoBtn" type="button" class="hidden px-2.5 py-1.5 rounded-lg border border-[var(--primary,#3B82F6)] bg-[var(--primary,#3B82F6)] text-[var(--primary-foreground,#FFFFFF)] font-medium transition cursor-pointer">
+            Exit Demo
+          </button>
+        </div>
+      </div>
+
+      <!-- Form-factor presets & live resize sliders -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--border,#2A303C)]">
+        <div id="presetBar" class="flex flex-wrap items-center gap-1.5 text-xs">
+          <button data-preset="phone-p" type="button" class="preset-btn px-2.5 py-1.5 rounded-lg border border-[var(--border,#2A303C)] font-medium transition cursor-pointer">
+            Phone Portrait
+          </button>
+          <button data-preset="phone-l" type="button" class="preset-btn px-2.5 py-1.5 rounded-lg border border-[var(--border,#2A303C)] font-medium transition cursor-pointer">
+            Phone Landscape
+          </button>
+          <button data-preset="foldable" type="button" class="preset-btn px-2.5 py-1.5 rounded-lg border border-[var(--border,#2A303C)] font-medium transition cursor-pointer">
+            Foldable Unfolded
+          </button>
+          <button data-preset="tablet" type="button" class="preset-btn px-2.5 py-1.5 rounded-lg border border-[var(--border,#2A303C)] font-medium transition cursor-pointer">
+            Tablet
+          </button>
+          <button data-preset="desktop" type="button" class="preset-btn px-2.5 py-1.5 rounded-lg border border-[var(--border,#2A303C)] font-medium transition cursor-pointer">
+            Desktop
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 text-xs">
+          <label class="flex items-center gap-1.5 text-[var(--muted-foreground,#94A3B8)]">
+            W
+            <input id="widthSlider" type="range" min="320" max="1400" step="2" value="390" class="w-24 accent-[var(--primary,#3B82F6)] cursor-pointer" />
+            <span id="widthVal" class="font-mono tabular-nums text-[var(--foreground,#F1F5F9)] w-11">390dp</span>
+          </label>
+          <label class="flex items-center gap-1.5 text-[var(--muted-foreground,#94A3B8)]">
+            H
+            <input id="heightSlider" type="range" min="340" max="960" step="2" value="844" class="w-24 accent-[var(--primary,#3B82F6)] cursor-pointer" />
+            <span id="heightVal" class="font-mono tabular-nums text-[var(--foreground,#F1F5F9)] w-11">844dp</span>
+          </label>
+          <span id="layoutBadge" class="px-2 py-0.5 rounded-md bg-[var(--background,#0F1117)] border border-[var(--border,#2A303C)] font-mono text-[var(--muted-foreground,#94A3B8)]">
+            Stacked · 100%
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Simulated Android Viewport Stage -->
+    <div id="stageContainer" class="bg-[var(--card,#171A21)] border border-[var(--border,#2A303C)] rounded-xl p-4 flex flex-col items-center justify-center overflow-hidden min-h-[480px]">
+      <!-- Positioned wrapper matches exact scaled pixel footprint so transform-origin: top left never shifts off-center -->
+      <div id="scaleWrapper" class="relative shrink-0">
+        <div id="deviceFrame" class="device-shell m3-dark absolute top-0 left-0 overflow-hidden select-none" style="background: var(--m3-bg); color: var(--m3-on-surface); transform-origin: top left;">
+          <!-- App Root mounted and updated in place -->
+          <div id="appRoot" class="w-full h-full flex flex-col relative"></div>
+
+          <!-- Rules & Scoring Modal (scrollable for short viewports like Phone Landscape) -->
+          <div id="rulesModal" role="dialog" aria-modal="true" aria-labelledby="rulesTitle" class="hidden absolute inset-0 z-30 flex items-center justify-center p-3" style="background: var(--m3-scrim);">
+            <div class="modal-card w-full max-w-sm max-h-full overflow-y-auto rounded-3xl p-4 shadow-2xl space-y-3 border" style="background: var(--m3-surface); border-color: var(--m3-outline); color: var(--m3-on-surface);">
+              <div class="flex items-center justify-between gap-2">
+                <h2 id="rulesTitle" class="text-base font-semibold">How to Play ColorLinez</h2>
+                <button id="closeRulesBtn" type="button" class="w-10 h-10 rounded-full flex items-center justify-center text-sm cursor-pointer shrink-0" style="background: var(--m3-surface-variant); color: var(--m3-on-surface);" aria-label="Close rules">✕</button>
+              </div>
+              <ul class="text-xs space-y-1.5 leading-relaxed" style="color: var(--m3-on-surface-muted);">
+                <li>• Tap a ball, then tap any reachable empty cell along an unblocked 4-way orthogonal path.</li>
+                <li>• Align <strong style="color: var(--m3-on-surface);">5 or more</strong> same-color balls horizontally, vertically, or diagonally to clear them and earn an extra turn.</li>
+                <li>• Otherwise, the computer places the <strong style="color: var(--m3-on-surface);">3 upcoming balls</strong> shown in the Next tray. Lucky computer-formed lines also clear and score!</li>
+                <li>• Game ends when all 81 cells are filled.</li>
+              </ul>
+              <div class="rounded-2xl p-3 border" style="background: var(--m3-surface-container); border-color: var(--m3-outline);">
+                <div class="text-xs font-semibold mb-1.5">Quadratic Combo Scoring — n × (n − 3)</div>
+                <div class="grid grid-cols-5 gap-1.5 text-center text-xs font-mono tabular-nums">
+                  <div class="rounded-lg py-1" style="background: var(--m3-surface);"><div style="color: var(--m3-on-surface-muted);">5</div><div class="font-bold">10</div></div>
+                  <div class="rounded-lg py-1" style="background: var(--m3-surface);"><div style="color: var(--m3-on-surface-muted);">6</div><div class="font-bold">18</div></div>
+                  <div class="rounded-lg py-1" style="background: var(--m3-surface);"><div style="color: var(--m3-on-surface-muted);">7</div><div class="font-bold">28</div></div>
+                  <div class="rounded-lg py-1" style="background: var(--m3-surface);"><div style="color: var(--m3-on-surface-muted);">8</div><div class="font-bold">40</div></div>
+                  <div class="rounded-lg py-1" style="background: var(--m3-surface);"><div style="color: var(--m3-on-surface-muted);">9+</div><div class="font-bold">54+</div></div>
+                </div>
+              </div>
+              <div class="text-xs" style="color: var(--m3-on-surface-muted);">
+                <strong style="color: var(--m3-on-surface);">Desktop keys:</strong> Arrow keys / WASD to navigate · Enter/Space to select or move · Ctrl+N new game · Ctrl+M mute.
+              </div>
+              <button id="rulesGotItBtn" type="button" class="w-full py-2.5 rounded-full text-xs font-semibold cursor-pointer" style="background: var(--m3-primary); color: var(--m3-on-primary);">
+                Got it
+              </button>
+            </div>
+          </div>
+
+          <!-- Game Over Modal (single CTA: "Start a new game"; celebratory trophy + confetti on new high score) -->
+          <div id="gameOverModal" role="dialog" aria-modal="true" aria-labelledby="gameOverTitle" class="hidden absolute inset-0 z-30 flex items-center justify-center p-3 overflow-hidden" style="background: var(--m3-scrim);">
+            <div id="confettiLayer" class="pointer-events-none absolute inset-0 overflow-hidden z-0"></div>
+            <div class="modal-card relative z-10 w-full max-w-xs max-h-full overflow-y-auto rounded-3xl p-4 shadow-2xl text-center space-y-3 border" style="background: var(--m3-surface); border-color: var(--m3-outline); color: var(--m3-on-surface);">
+              <!-- Celebratory High-Score Hero (shown only when beating best score) -->
+              <div id="highScoreHero" class="hidden flex flex-col items-center space-y-2 pt-0.5">
+                <div class="trophy-hero w-14 h-14 rounded-full flex items-center justify-center" style="background: var(--m3-gold-bg); color: var(--m3-gold-fg);" aria-hidden="true">
+                  <svg class="w-8 h-8" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M19 5h-2V3H7v2H5c-1.1 0-2 .9-2 2v1c0 2.55 1.92 4.63 4.39 4.94.63 1.5 1.98 2.63 3.61 2.96V19H7v2h10v-2h-4v-3.1c1.63-.33 2.98-1.46 3.61-2.96C19.08 12.63 21 10.55 21 8V7c0-1.1-.9-2-2-2zM5 8V7h2v3.82C5.84 10.4 5 9.3 5 8zm14 0c0 1.3-.84 2.4-2 2.82V7h2v1z"/>
+                  </svg>
+                </div>
+                <span class="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold tracking-wide" style="background: var(--m3-gold-bg); color: var(--m3-gold-fg);">
+                  ★ NEW HIGH SCORE ★
+                </span>
+              </div>
+
+              <div class="space-y-1">
+                <h2 id="gameOverTitle" class="text-lg font-bold tracking-tight">Game Over</h2>
+                <p id="gameOverSubtitle" class="text-xs leading-relaxed" style="color: var(--m3-on-surface-muted);">The board is completely full.</p>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5 pt-0.5">
+                <div class="rounded-2xl p-3 border" style="background: var(--m3-surface-container); border-color: var(--m3-outline);">
+                  <div class="text-xs uppercase tracking-wider" style="color: var(--m3-on-surface-muted);">Score</div>
+                  <div id="goScore" class="text-xl font-bold font-mono tabular-nums mt-0.5">0</div>
+                </div>
+                <div class="rounded-2xl p-3 border" style="background: var(--m3-surface-container); border-color: var(--m3-outline);">
+                  <div class="text-xs uppercase tracking-wider" style="color: var(--m3-on-surface-muted);">Best</div>
+                  <div id="goBest" class="text-xl font-bold font-mono tabular-nums mt-0.5">0</div>
+                </div>
+              </div>
+
+              <div class="pt-1">
+                <button id="goPlayAgainBtn" type="button" class="w-full py-2.5 rounded-full text-xs font-semibold cursor-pointer transition" style="background: var(--m3-primary); color: var(--m3-on-primary);">
+                  Start a new game
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 7-Color Palette Contrast Comparison Strip (Light & Dark tiles side-by-side) -->
+    <div class="bg-[var(--card,#171A21)] border border-[var(--border,#2A303C)] rounded-xl p-3 space-y-2 text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="font-medium text-[var(--muted-foreground,#94A3B8)]">
+          7 High-Contrast Glossy Ball Colors — separated in both hue &amp; lightness (vivid Red · deep dark-chocolate Brown · bright emerald Green):
+        </span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div class="m3-dark rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 border border-[var(--border,#2A303C)]" style="background:#1A1F2B;color:#ECEDF4;">
+          <span class="text-xs font-medium opacity-75">Dark Board</span>
+          <div id="paletteStripDark" class="flex flex-wrap items-center gap-3"></div>
+        </div>
+        <div class="m3-light rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 border border-[var(--border,#2A303C)]" style="background:#F8F9FC;color:#1A1C22;">
+          <span class="text-xs font-medium opacity-75">Light Board</span>
+          <div id="paletteStripLight" class="flex flex-wrap items-center gap-3"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const GRID = 9;
+      const STORAGE_KEY = 'colorlinez_mock_state_v1';
+
+      // 7 hues separated across BOTH hue angle and perceptual lightness (L*):
+      // Yellow (L* ~86) · Cyan (L* ~78) · Green (L* ~74, bright spring-emerald) ·
+      // Magenta (L* ~58, violet-orchid) · Red (L* ~52, pure vivid scarlet) ·
+      // Blue (L* ~38, deep cobalt) · Brown (L* ~24, deep dark chocolate w/ crisp warm Fresnel rim)
+      const COLORS = [
+        { id: 0, name: 'Red',     hi: '#FFB3B3', mid: '#F42A2A', lo: '#9A0814', rim: '#C61C24' },
+        { id: 1, name: 'Yellow',  hi: '#FFFDF0', mid: '#FFD426', lo: '#B88900', rim: '#CFA000' },
+        { id: 2, name: 'Blue',    hi: '#90B8FF', mid: '#1E4FD8', lo: '#091E6E', rim: '#2A5BE0' },
+        { id: 3, name: 'Green',   hi: '#D2FFD9', mid: '#2ED857', lo: '#0E7C28', rim: '#22AE44' },
+        { id: 4, name: 'Cyan',    hi: '#D6FDFF', mid: '#00DAF2', lo: '#00738A', rim: '#00AEC4' },
+        { id: 5, name: 'Magenta', hi: '#FAD0FF', mid: '#D93BF5', lo: '#760892', rim: '#A922C4' },
+        { id: 6, name: 'Brown',   hi: '#EED2B8', mid: '#593115', lo: '#261104', rim: '#7C4D2B' }
+      ];
+
+      const PRESETS = {
+        'phone-p':  { label: 'Phone Portrait',    w: 390,  h: 844, radius: 34 },
+        'phone-l':  { label: 'Phone Landscape',   w: 844,  h: 390, radius: 30 },
+        'foldable': { label: 'Foldable Unfolded', w: 674,  h: 840, radius: 22 },
+        'tablet':   { label: 'Tablet',            w: 1024, h: 768, radius: 22 },
+        'desktop':  { label: 'Desktop',           w: 1280, h: 800, radius: 12 }
+      };
+
+      // --- Subtle Web Audio + Haptic feedback ---
+      let audioCtx = null;
+      function triggerHaptic(pattern) {
+        if (state.muted) return;
+        try {
+          if (navigator.vibrate) navigator.vibrate(pattern);
+        } catch (_) {}
+      }
+
+      function playTone(freq, duration, type = 'sine', gainVal = 0.06, endFreq = null) {
+        if (state.muted) return;
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          const now = audioCtx.currentTime;
+          osc.frequency.setValueAtTime(freq, now);
+          if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+          gain.gain.setValueAtTime(gainVal, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (_) {}
+      }
+
+      function sfxSelect() { playTone(520, 0.06, 'sine', 0.05, 660); triggerHaptic(10); }
+      function sfxHop()    { playTone(340, 0.035, 'triangle', 0.03, 420); }
+      function sfxBlocked(){ playTone(165, 0.11, 'sawtooth', 0.04, 110); triggerHaptic([20, 30, 20]); }
+      function sfxClear(n) {
+        const base = 440 + Math.min(n - 5, 4) * 55;
+        const mySession = sessionId;
+        playTone(base, 0.12, 'sine', 0.07, base * 1.25);
+        audioTimers.push(setTimeout(() => {
+          if (mySession !== sessionId) return;
+          playTone(base * 1.5, 0.16, 'sine', 0.07, base * 1.8);
+        }, 70));
+        triggerHaptic([18, 24, 30]);
+      }
+      function sfxSpawn()  { playTone(290, 0.05, 'sine', 0.035, 360); }
+      function sfxHighScoreFanfare() {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        const mySession = sessionId;
+        notes.forEach((f, i) => {
+          audioTimers.push(setTimeout(() => {
+            if (mySession !== sessionId) return;
+            playTone(f, i === 3 ? 0.28 : 0.12, 'triangle', 0.07);
+          }, i * 85));
+        });
+        triggerHaptic([20, 30, 20, 30, 50]);
+      }
+
+      // --- Session & timer management ---
+      let sessionId = 0;
+      let floatTimer = null;
+      let shakeTimer = null;
+      let spawnTimer = null;
+      let audioTimers = [];
+
+      function cancelTransientTimers() {
+        if (floatTimer) { clearTimeout(floatTimer); floatTimer = null; }
+        if (shakeTimer) { clearTimeout(shakeTimer); shakeTimer = null; }
+        if (spawnTimer) { clearTimeout(spawnTimer); spawnTimer = null; }
+        audioTimers.forEach(id => clearTimeout(id));
+        audioTimers = [];
+        try { if (navigator.vibrate) navigator.vibrate(0); } catch (_) {}
+      }
+
+      // --- State ---
+      const state = {
+        board: Array.from({ length: GRID }, () => Array(GRID).fill(null)),
+        nextColors: [0, 1, 2],
+        score: 0,
+        bestScore: 0,
+        prevBestBeforeRun: 0,
+        selected: null,
+        hoverPath: [],
+        hoverBlockedCell: null,
+        kbFocus: null,
+        animating: false,
+        gameOver: false,
+        newBestAchieved: false,
+        muted: false,
+        statusText: 'Select a ball to move',
+        spawnedCells: new Set(),
+        clearingCells: new Set(),
+        shakingCell: null,
+        floatingScore: null,
+        demoMode: false,
+        savedRealSnapshot: null,
+        preset: 'phone-p',
+        vpW: 390,
+        vpH: 844,
+        radius: 34,
+        theme: 'dark'
+      };
+
+      let mountedShellKey = null;
+
+      function keyOf(r, c) { return `${r},${c}`; }
+      function randColor() { return Math.floor(Math.random() * COLORS.length); }
+      function calcScore(n) { return n >= 5 ? n * (n - 3) : 0; }
+      function isValidColor(v) { return v === null || (Number.isInteger(v) && v >= 0 && v < COLORS.length); }
+
+      function emptyCells() {
+        const list = [];
+        for (let r = 0; r < GRID; r++) {
+          for (let c = 0; c < GRID; c++) {
+            if (state.board[r][c] === null) list.push({ r, c });
+          }
+        }
+        return list;
+      }
+
+      function cloneBoard(b) { return b.map(row => row.slice()); }
+
+      function saveState() {
+        if (state.demoMode) return;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            board: state.board,
+            nextColors: state.nextColors,
+            score: state.score,
+            bestScore: state.bestScore,
+            prevBestBeforeRun: state.prevBestBeforeRun,
+            newBestAchieved: state.newBestAchieved,
+            gameOver: state.gameOver,
+            muted: state.muted
+          }));
+        } catch (_) {}
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return false;
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed.board) || parsed.board.length !== GRID) return false;
+          for (let r = 0; r < GRID; r++) {
+            if (!Array.isArray(parsed.board[r]) || parsed.board[r].length !== GRID) return false;
+            for (let c = 0; c < GRID; c++) {
+              if (!isValidColor(parsed.board[r][c])) return false;
+            }
+          }
+          const next = parsed.nextColors;
+          if (!Array.isArray(next) || next.length !== 3 || !next.every(v => Number.isInteger(v) && v >= 0 && v < COLORS.length)) {
+            return false;
+          }
+          state.board = parsed.board;
+          state.nextColors = next;
+          state.score = Math.max(0, Math.floor(Number(parsed.score) || 0));
+          state.bestScore = Math.max(state.score, Math.floor(Number(parsed.bestScore) || 0));
+          state.prevBestBeforeRun = Math.max(0, Math.floor(Number(parsed.prevBestBeforeRun) || 0));
+          state.newBestAchieved = Boolean(parsed.newBestAchieved);
+          state.gameOver = Boolean(parsed.gameOver);
+          state.muted = Boolean(parsed.muted);
+          if (state.gameOver) {
+            state.statusText = 'Board full — Game Over';
+          }
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      function enterDemoMode() {
+        if (!state.demoMode) {
+          state.savedRealSnapshot = {
+            board: cloneBoard(state.board),
+            nextColors: state.nextColors.slice(),
+            score: state.score,
+            bestScore: state.bestScore,
+            prevBestBeforeRun: state.prevBestBeforeRun,
+            gameOver: state.gameOver,
+            newBestAchieved: state.newBestAchieved,
+            statusText: state.statusText
+          };
+          state.demoMode = true;
+          document.getElementById('exitDemoBtn').classList.remove('hidden');
+        }
+      }
+
+      function exitDemoMode() {
+        if (!state.demoMode) return;
+        sessionId++;
+        cancelTransientTimers();
+        state.animating = false;
+        state.selected = null;
+        state.hoverPath = [];
+        state.hoverBlockedCell = null;
+        state.spawnedCells.clear();
+        state.clearingCells.clear();
+        state.floatingScore = null;
+        state.shakingCell = null;
+        closeModals();
+
+        if (state.savedRealSnapshot) {
+          const snap = state.savedRealSnapshot;
+          state.board = cloneBoard(snap.board);
+          state.nextColors = snap.nextColors.slice();
+          state.score = snap.score;
+          state.bestScore = snap.bestScore;
+          state.prevBestBeforeRun = snap.prevBestBeforeRun;
+          state.gameOver = snap.gameOver;
+          state.newBestAchieved = snap.newBestAchieved;
+          state.statusText = snap.statusText;
+          state.savedRealSnapshot = null;
+        }
+        state.demoMode = false;
+        document.getElementById('exitDemoBtn').classList.add('hidden');
+        renderAll();
+        if (state.gameOver) openGameOverModal();
+      }
+
+      function newGame() {
+        sessionId++;
+        cancelTransientTimers();
+        if (state.demoMode) {
+          if (state.savedRealSnapshot) {
+            state.bestScore = state.savedRealSnapshot.bestScore;
+          }
+          state.demoMode = false;
+          state.savedRealSnapshot = null;
+          document.getElementById('exitDemoBtn').classList.add('hidden');
+        }
+
+        let attempts = 0;
+        do {
+          state.board = Array.from({ length: GRID }, () => Array(GRID).fill(null));
+          state.spawnedCells.clear();
+          const empties = emptyCells();
+          for (let i = 0; i < 5 && empties.length > 0; i++) {
+            const idx = Math.floor(Math.random() * empties.length);
+            const { r, c } = empties.splice(idx, 1)[0];
+            state.board[r][c] = randColor();
+            state.spawnedCells.add(keyOf(r, c));
+          }
+          attempts++;
+        } while (findLineClearGroups().length > 0 && attempts < 10);
+
+        state.prevBestBeforeRun = state.bestScore;
+        state.score = 0;
+        state.selected = null;
+        state.hoverPath = [];
+        state.hoverBlockedCell = null;
+        state.animating = false;
+        state.gameOver = false;
+        state.newBestAchieved = false;
+        state.clearingCells.clear();
+        state.shakingCell = null;
+        state.floatingScore = null;
+        state.statusText = 'Select a ball to move';
+        state.nextColors = [randColor(), randColor(), randColor()];
+
+        closeModals();
+        saveState();
+        renderAll();
+        const mySession = sessionId;
+        spawnTimer = setTimeout(() => {
+          if (mySession !== sessionId) return;
+          state.spawnedCells.clear();
+          patchBoardCells();
+        }, 300);
+      }
+
+      // 4-way orthogonal BFS shortest path
+      function findPath(sr, sc, tr, tc) {
+        if (sr === tr && sc === tc) return null;
+        if (state.board[tr][tc] !== null) return null;
+        const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+        const prev = Array.from({ length: GRID }, () => Array(GRID).fill(null));
+        const visited = Array.from({ length: GRID }, () => Array(GRID).fill(false));
+        const queue = [{ r: sr, c: sc }];
+        visited[sr][sc] = true;
+
+        while (queue.length > 0) {
+          const cur = queue.shift();
+          if (cur.r === tr && cur.c === tc) {
+            const path = [];
+            let node = cur;
+            while (node && !(node.r === sr && node.c === sc)) {
+              path.push(node);
+              node = prev[node.r][node.c];
+            }
+            path.reverse();
+            return path;
+          }
+          for (const [dr, dc] of dirs) {
+            const nr = cur.r + dr;
+            const nc = cur.c + dc;
+            if (nr >= 0 && nr < GRID && nc >= 0 && nc < GRID && !visited[nr][nc] && state.board[nr][nc] === null) {
+              visited[nr][nc] = true;
+              prev[nr][nc] = cur;
+              queue.push({ r: nr, c: nc });
+            }
+          }
+        }
+        return null;
+      }
+
+      // Per-color 8-connected line-clear groups
+      function findLineClearGroups() {
+        const axes = [[0, 1], [1, 0], [1, 1], [1, -1]];
+        const runsByColor = new Map();
+
+        for (let r = 0; r < GRID; r++) {
+          for (let c = 0; c < GRID; c++) {
+            const color = state.board[r][c];
+            if (color === null) continue;
+            for (const [dr, dc] of axes) {
+              const pr = r - dr, pc = c - dc;
+              if (pr >= 0 && pr < GRID && pc >= 0 && pc < GRID && state.board[pr][pc] === color) continue;
+              const run = [];
+              let nr = r, nc = c;
+              while (nr >= 0 && nr < GRID && nc >= 0 && nc < GRID && state.board[nr][nc] === color) {
+                run.push({ r: nr, c: nc });
+                nr += dr;
+                nc += dc;
+              }
+              if (run.length >= 5) {
+                if (!runsByColor.has(color)) runsByColor.set(color, new Set());
+                const set = runsByColor.get(color);
+                for (const cell of run) set.add(keyOf(cell.r, cell.c));
+              }
+            }
+          }
+        }
+
+        const groups = [];
+        for (const [, keySet] of runsByColor.entries()) {
+          const visited = new Set();
+          for (const startKey of keySet) {
+            if (visited.has(startKey)) continue;
+            const comp = [];
+            const queue = [startKey];
+            visited.add(startKey);
+            while (queue.length > 0) {
+              const cur = queue.shift();
+              const [cr, cc] = cur.split(',').map(Number);
+              comp.push({ r: cr, c: cc });
+              for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                  if (dr === 0 && dc === 0) continue;
+                  const nk = keyOf(cr + dr, cc + dc);
+                  if (keySet.has(nk) && !visited.has(nk)) {
+                    visited.add(nk);
+                    queue.push(nk);
+                  }
+                }
+              }
+            }
+            groups.push(comp);
+          }
+        }
+        return groups;
+      }
+
+      function addScore(points, anchorCell, labelSuffix = '') {
+        state.score += points;
+        if (!state.demoMode && state.score > state.bestScore) {
+          state.bestScore = state.score;
+          state.newBestAchieved = true;
+        }
+        state.floatingScore = {
+          r: anchorCell.r,
+          c: anchorCell.c,
+          text: `+${points}${labelSuffix}`
+        };
+        if (floatTimer) clearTimeout(floatTimer);
+        const mySession = sessionId;
+        floatTimer = setTimeout(() => {
+          if (mySession !== sessionId) return;
+          state.floatingScore = null;
+          patchFloatingScore();
+        }, 950);
+      }
+
+      function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+      async function handleCellClick(r, c) {
+        if (state.animating || state.gameOver) return;
+        const mySession = sessionId;
+        const val = state.board[r][c];
+
+        if (val !== null) {
+          if (state.selected && state.selected.r === r && state.selected.c === c) {
+            state.selected = null;
+            state.hoverPath = [];
+            state.hoverBlockedCell = null;
+            state.statusText = 'Select a ball to move';
+          } else {
+            state.selected = { r, c };
+            state.hoverPath = [];
+            state.hoverBlockedCell = null;
+            state.statusText = 'Tap a reachable empty cell';
+            sfxSelect();
+          }
+          patchDynamicUI();
+          return;
+        }
+
+        if (!state.selected) {
+          state.statusText = 'Select a ball first';
+          patchHudText();
+          return;
+        }
+
+        const path = findPath(state.selected.r, state.selected.c, r, c);
+        if (!path) {
+          sfxBlocked();
+          state.shakingCell = keyOf(r, c);
+          state.statusText = 'Path is blocked';
+          patchDynamicUI();
+          if (shakeTimer) clearTimeout(shakeTimer);
+          shakeTimer = setTimeout(() => {
+            if (mySession !== sessionId) return;
+            state.shakingCell = null;
+            patchBoardCells();
+          }, 250);
+          return;
+        }
+
+        state.animating = true;
+        state.hoverPath = [];
+        state.hoverBlockedCell = null;
+        const color = state.board[state.selected.r][state.selected.c];
+        let curR = state.selected.r, curC = state.selected.c;
+        state.selected = null;
+
+        const stepDelay = Math.max(24, Math.min(58, Math.floor(260 / path.length)));
+        for (const step of path) {
+          if (mySession !== sessionId) return;
+          state.board[curR][curC] = null;
+          state.board[step.r][step.c] = color;
+          curR = step.r;
+          curC = step.c;
+          sfxHop();
+          patchBoardCells();
+          await sleep(stepDelay);
+        }
+        if (mySession !== sessionId) return;
+
+        const groups = findLineClearGroups();
+        if (groups.length > 0) {
+          const { totalCells, totalPts } = await executeClearGroups(groups, false, mySession);
+          if (mySession !== sessionId) return;
+          state.statusText = `Cleared ${totalCells} (+${totalPts})! Extra turn`;
+          state.animating = false;
+          saveState();
+          patchDynamicUI();
+          return;
+        }
+
+        await sleep(80);
+        if (mySession !== sessionId) return;
+        const empties = emptyCells();
+        state.spawnedCells.clear();
+        for (let i = 0; i < 3 && empties.length > 0; i++) {
+          const idx = Math.floor(Math.random() * empties.length);
+          const pos = empties.splice(idx, 1)[0];
+          state.board[pos.r][pos.c] = state.nextColors[i];
+          state.spawnedCells.add(keyOf(pos.r, pos.c));
+        }
+        state.nextColors = [randColor(), randColor(), randColor()];
+        sfxSpawn();
+        patchDynamicUI();
+        await sleep(270);
+        if (mySession !== sessionId) return;
+        state.spawnedCells.clear();
+
+        const luckyGroups = findLineClearGroups();
+        if (luckyGroups.length > 0) {
+          const { totalPts } = await executeClearGroups(luckyGroups, true, mySession);
+          if (mySession !== sessionId) return;
+          state.statusText = `Lucky clear (+${totalPts})! Your turn`;
+        } else {
+          state.statusText = 'Select a ball to move';
+        }
+
+        if (emptyCells().length === 0) {
+          state.gameOver = true;
+          state.statusText = 'Board full — Game Over';
+          saveState();
+          patchDynamicUI();
+          openGameOverModal();
+        } else {
+          saveState();
+          patchDynamicUI();
+        }
+        state.animating = false;
+      }
+
+      async function executeClearGroups(groups, isLucky, mySession) {
+        state.clearingCells.clear();
+        let totalCells = 0;
+        let totalPts = 0;
+        groups.forEach(group => {
+          totalCells += group.length;
+          totalPts += calcScore(group.length);
+          group.forEach(cell => state.clearingCells.add(keyOf(cell.r, cell.c)));
+        });
+        const firstGroup = groups[0];
+        const anchor = firstGroup[Math.floor(firstGroup.length / 2)];
+
+        sfxClear(totalCells);
+        addScore(totalPts, anchor, isLucky ? ' Lucky!' : '');
+        patchDynamicUI();
+        await sleep(290);
+        if (mySession !== sessionId) return { totalCells: 0, totalPts: 0 };
+
+        groups.forEach(group => {
+          group.forEach(({ r, c }) => { state.board[r][c] = null; });
+        });
+        state.clearingCells.clear();
+        return { totalCells, totalPts };
+      }
+
+      // --- Sandboxed Demo Scenarios ---
+      function fillDemoBoard() {
+        for (let r = 0; r < GRID; r++) {
+          for (let c = 0; c < GRID; c++) {
+            state.board[r][c] = (r * 3 + c * 2 + (r % 2)) % COLORS.length;
+          }
+        }
+      }
+
+      function setupSixLineDemo() {
+        sessionId++;
+        cancelTransientTimers();
+        enterDemoMode();
+        closeModals();
+        state.animating = false;
+        state.gameOver = false;
+        state.board = Array.from({ length: GRID }, () => Array(GRID).fill(null));
+        const cyan = 4;
+        state.board[4][1] = cyan;
+        state.board[4][2] = cyan;
+        state.board[4][4] = cyan;
+        state.board[4][5] = cyan;
+        state.board[4][6] = cyan;
+        state.board[1][3] = cyan;
+        // Showcase Red, Brown, Green nearby so user can also inspect color separation live on the board
+        state.board[2][6] = 0; // Red
+        state.board[2][7] = 6; // Brown
+        state.board[3][6] = 3; // Green
+        state.board[6][2] = 1; // Yellow
+        state.board[7][7] = 5; // Magenta
+        state.board[6][5] = 2; // Blue
+        state.selected = { r: 1, c: 3 };
+        state.hoverPath = findPath(1, 3, 4, 3) || [];
+        state.hoverBlockedCell = null;
+        state.statusText = 'Demo: Tap center gap for +18 combo!';
+        renderAll();
+      }
+
+      function previewGameOver(isHighScore) {
+        sessionId++;
+        cancelTransientTimers();
+        enterDemoMode();
+        closeModals();
+        state.animating = false;
+        state.selected = null;
+        state.hoverPath = [];
+        state.hoverBlockedCell = null;
+        fillDemoBoard();
+        if (isHighScore) {
+          const prevBest = Math.max(120, state.savedRealSnapshot ? state.savedRealSnapshot.bestScore : 120);
+          state.prevBestBeforeRun = prevBest;
+          state.score = prevBest + 68;
+          state.bestScore = state.score;
+          state.newBestAchieved = true;
+          state.statusText = 'Demo: New High Score!';
+        } else {
+          const best = Math.max(240, state.savedRealSnapshot ? state.savedRealSnapshot.bestScore : 240);
+          state.prevBestBeforeRun = best;
+          state.bestScore = best;
+          state.score = Math.max(84, best - 72);
+          state.newBestAchieved = false;
+          state.statusText = 'Demo: Board full — Game Over';
+        }
+        state.gameOver = true;
+        renderAll();
+        openGameOverModal();
+      }
+
+      // --- Confetti celebration generator ---
+      function launchConfetti() {
+        const layer = document.getElementById('confettiLayer');
+        if (!layer) return;
+        layer.innerHTML = '';
+        const palette = ['#F42A2A', '#FFD426', '#1E4FD8', '#2ED857', '#00DAF2', '#D93BF5', '#FFFFFF'];
+        const count = 34;
+        for (let i = 0; i < count; i++) {
+          const piece = document.createElement('div');
+          piece.className = 'confetti-piece';
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.3;
+          const dist = 75 + Math.random() * 145;
+          const dx = Math.round(Math.cos(angle) * dist);
+          const dy = Math.round(Math.sin(angle) * dist + 55);
+          const rot = Math.round((Math.random() - 0.5) * 720);
+          const w = 6 + Math.floor(Math.random() * 5);
+          const h = 4 + Math.floor(Math.random() * 6);
+          piece.style.left = '50%';
+          piece.style.top = '38%';
+          piece.style.width = w + 'px';
+          piece.style.height = h + 'px';
+          piece.style.background = palette[i % palette.length];
+          piece.style.setProperty('--dx', dx + 'px');
+          piece.style.setProperty('--dy', dy + 'px');
+          piece.style.setProperty('--rot', rot + 'deg');
+          piece.style.setProperty('--dur', (950 + Math.round(Math.random() * 650)) + 'ms');
+          piece.style.setProperty('--delay', Math.round(Math.random() * 160) + 'ms');
+          layer.appendChild(piece);
+        }
+      }
+
+      // --- Modals ---
+      function isRulesModalOpen() {
+        return !document.getElementById('rulesModal').classList.contains('hidden');
+      }
+
+      function isGameOverModalOpen() {
+        return !document.getElementById('gameOverModal').classList.contains('hidden');
+      }
+
+      function isAnyModalOpen() {
+        return isRulesModalOpen() || isGameOverModalOpen();
+      }
+
+      function openRulesModal() {
+        document.getElementById('rulesModal').classList.remove('hidden');
+        document.getElementById('rulesGotItBtn').focus();
+      }
+
+      function openGameOverModal() {
+        const isHigh = state.newBestAchieved && state.score > 0;
+        const hero = document.getElementById('highScoreHero');
+        const title = document.getElementById('gameOverTitle');
+        const subtitle = document.getElementById('gameOverSubtitle');
+        const confetti = document.getElementById('confettiLayer');
+
+        document.getElementById('goScore').textContent = state.score;
+        document.getElementById('goBest').textContent = state.bestScore;
+
+        if (isHigh) {
+          hero.classList.remove('hidden');
+          title.textContent = 'Congratulations!';
+          const delta = state.score - state.prevBestBeforeRun;
+          subtitle.textContent = state.prevBestBeforeRun > 0 && delta > 0
+            ? `You set a new high score — +${delta} above your previous best!`
+            : 'Amazing run! You set a brand new high score!';
+          launchConfetti();
+          sfxHighScoreFanfare();
+        } else {
+          hero.classList.add('hidden');
+          confetti.innerHTML = '';
+          title.textContent = 'Game Over';
+          subtitle.textContent = 'The board is completely full.';
+        }
+        document.getElementById('gameOverModal').classList.remove('hidden');
+        document.getElementById('goPlayAgainBtn').focus();
+      }
+
+      function closeModals() {
+        document.getElementById('rulesModal').classList.add('hidden');
+        document.getElementById('gameOverModal').classList.add('hidden');
+        const confetti = document.getElementById('confettiLayer');
+        if (confetti) confetti.innerHTML = '';
+      }
+
+      // --- Icons ---
+      const ICON_SOUND_ON  = '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+      const ICON_SOUND_OFF = '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
+      const ICON_HELP      = '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+      const ICON_RESTART   = '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
+
+      function orbHtml(colorId, sizePx, extraClass = '') {
+        const c = COLORS[colorId];
+        return `<div class="orb ${extraClass}" style="width:${sizePx}px;height:${sizePx}px;--orb-hi:${c.hi};--orb-mid:${c.mid};--orb-lo:${c.lo};--orb-rim:${c.rim};"></div>`;
+      }
+
+      // --- Adaptive Layout Calculation ---
+      function computeStackedMetrics(w, h) {
+        const isTinyH = h < 480;
+        const pad = isTinyH ? 8 : (w < 420 ? 10 : 20);
+        const topBarH = isTinyH ? 38 : 46;
+        const hudH = isTinyH ? 54 : (w < 420 ? 68 : 78);
+        const footerH = isTinyH ? 24 : 30;
+        const vGaps = isTinyH ? 14 : 26;
+        const availH = h - pad * 2 - topBarH - hudH - footerH - vGaps;
+        const availW = w - pad * 2;
+        const boardPx = Math.max(156, Math.floor(Math.min(availW, availH)));
+        const hudMaxW = Math.min(availW, Math.max(boardPx, 280));
+        return {
+          mode: 'stacked',
+          isCompactHeight: isTinyH,
+          isDesktopLike: false,
+          pad,
+          gap: isTinyH ? 6 : 10,
+          sideW: 0,
+          topBarH,
+          hudMaxW,
+          boardPx
+        };
+      }
+
+      function computeWideMetrics(w, h) {
+        const isCompactHeight = h < 500;
+        const isDesktopLike = w >= 1100 && h >= 620;
+        const pad = isCompactHeight ? 10 : 22;
+        const gap = isCompactHeight ? 14 : 24;
+        const sideW = isCompactHeight ? 210 : (w >= 1100 ? 276 : 242);
+        const topBarH = isCompactHeight ? 0 : 48;
+        const availH = h - pad * 2 - topBarH - (topBarH > 0 ? 12 : 0);
+        const availW = w - pad * 2 - sideW - gap;
+        const boardPx = Math.max(180, Math.floor(Math.min(availW, availH)));
+        return {
+          mode: 'wide',
+          isCompactHeight,
+          isDesktopLike,
+          pad,
+          gap,
+          sideW,
+          topBarH,
+          hudMaxW: boardPx + gap + sideW,
+          boardPx
+        };
+      }
+
+      function computeLayoutMetrics(w, h) {
+        const stacked = computeStackedMetrics(w, h);
+        if (w < 600) return stacked;
+        const wide = computeWideMetrics(w, h);
+        if (w > h * 1.15 || wide.boardPx >= stacked.boardPx * 0.92) {
+          return wide;
+        }
+        return stacked;
+      }
+
+      function renderActionButtons(compact = false) {
+        const btnCls = compact ? 'min-w-[36px] min-h-[36px] w-9 h-9' : 'min-w-[40px] min-h-[40px] w-10 h-10';
+        return `
+          <div class="flex items-center gap-1.5">
+            <button data-action="mute" type="button"
+              aria-label="${state.muted ? 'Unmute sound and haptics' : 'Mute sound and haptics'}"
+              title="${state.muted ? 'Unmute (Ctrl+M)' : 'Mute (Ctrl+M)'}"
+              class="${btnCls} rounded-full flex items-center justify-center cursor-pointer transition border"
+              style="background:var(--m3-surface-container);border-color:var(--m3-outline);color:${state.muted ? 'var(--m3-on-surface-muted)' : 'var(--m3-on-surface)'};">
+              ${state.muted ? ICON_SOUND_OFF : ICON_SOUND_ON}
+            </button>
+            <button data-action="rules" type="button"
+              aria-label="Rules and scoring"
+              title="Rules & Scoring"
+              class="${btnCls} rounded-full flex items-center justify-center cursor-pointer transition border"
+              style="background:var(--m3-surface-container);border-color:var(--m3-outline);color:var(--m3-on-surface);">
+              ${ICON_HELP}
+            </button>
+            <button data-action="restart" type="button"
+              aria-label="Start a new game"
+              title="New Game (Ctrl+N)"
+              class="${btnCls} rounded-full flex items-center justify-center cursor-pointer transition border"
+              style="background:var(--m3-surface-container);border-color:var(--m3-outline);color:var(--m3-on-surface);">
+              ${ICON_RESTART}
+            </button>
+          </div>
+        `;
+      }
+
+      function renderNextBallsHtml(sizePx) {
+        return state.nextColors.map(c => orbHtml(c, sizePx)).join('');
+      }
+
+      function buildBoardShellHtml(m) {
+        const framePad = m.boardPx >= 460 ? 8 : (m.boardPx >= 260 ? 5 : 4);
+        const cellGap = m.boardPx >= 460 ? 4 : (m.boardPx >= 260 ? 2.5 : 2);
+        let cellsHtml = '';
+        for (let r = 0; r < GRID; r++) {
+          for (let c = 0; c < GRID; c++) {
+            const isAlt = (r + c) % 2 === 1;
+            cellsHtml += `
+              <button
+                type="button"
+                data-r="${r}"
+                data-c="${c}"
+                class="cell-btn rounded-lg flex items-center justify-center relative cursor-pointer p-0 ${isAlt ? 'cell-alt' : ''}"
+                aria-label="Row ${r + 1}, Column ${c + 1}, empty"
+              ></button>
+            `;
+          }
+        }
+        return `
+          <div id="boardSurface" class="relative rounded-2xl shrink-0"
+               style="width:${m.boardPx}px;height:${m.boardPx}px;padding:${framePad}px;background:var(--m3-board-frame);box-shadow:0 10px 26px var(--m3-shadow), inset 0 1px 0 rgba(255,255,255,0.08);">
+            <div id="boardGrid" class="w-full h-full grid" style="grid-template-columns:repeat(9, minmax(0, 1fr));grid-template-rows:repeat(9, minmax(0, 1fr));gap:${cellGap}px;">
+              ${cellsHtml}
+            </div>
+            <div id="floatLayer" class="pointer-events-none absolute inset-0"></div>
+          </div>
+        `;
+      }
+
+      function mountLayoutShell(m) {
+        const appRoot = document.getElementById('appRoot');
+        if (m.mode === 'stacked') {
+          const padCls = m.isCompactHeight ? 'px-2 py-1' : 'px-3 py-2';
+          const scoreTxt = m.isCompactHeight ? 'text-base' : 'text-lg';
+          appRoot.innerHTML = `
+            <div id="layoutContainer" class="w-full h-full flex flex-col items-center justify-between" style="padding:${m.pad}px;">
+              <div id="topBar" class="w-full flex items-center justify-between shrink-0" style="max-width:${m.hudMaxW}px;height:${m.topBarH}px;">
+                <div class="flex items-center gap-2 min-w-0">
+                  <div class="w-3 h-3 rounded-full shrink-0" style="background:linear-gradient(135deg,#F42A2A,#FFD426,#1E4FD8);"></div>
+                  <span class="text-base sm:text-lg font-bold tracking-tight truncate">ColorLinez</span>
+                </div>
+                <div id="actionSlot">${renderActionButtons(m.isCompactHeight)}</div>
+              </div>
+
+              <div id="hudStrip" class="w-full grid grid-cols-3 gap-1.5 shrink-0" style="max-width:${m.hudMaxW}px;">
+                <div class="rounded-2xl ${padCls} border flex flex-col justify-center min-w-0" style="background:var(--m3-surface);border-color:var(--m3-outline);">
+                  <span class="text-xs font-medium" style="color:var(--m3-on-surface-muted);">Score</span>
+                  <span id="hudScore" class="${scoreTxt} font-bold font-mono tabular-nums leading-tight">0</span>
+                </div>
+                <div class="rounded-2xl ${padCls} border flex flex-col items-center justify-center min-w-0" style="background:var(--m3-surface);border-color:var(--m3-outline);">
+                  <span class="text-xs font-medium mb-0.5" style="color:var(--m3-on-surface-muted);">Next</span>
+                  <div id="hudNext" class="flex items-center gap-1"></div>
+                </div>
+                <div class="rounded-2xl ${padCls} border flex flex-col justify-center items-end min-w-0" style="background:var(--m3-surface);border-color:var(--m3-outline);">
+                  <span class="text-xs font-medium" style="color:var(--m3-on-surface-muted);">Best</span>
+                  <span id="hudBest" class="${scoreTxt} font-bold font-mono tabular-nums leading-tight">0</span>
+                </div>
+              </div>
+
+              <div class="flex-1 flex items-center justify-center w-full min-h-0 py-1">
+                ${buildBoardShellHtml(m)}
+              </div>
+
+              <div id="footerBar" class="w-full flex items-center justify-between gap-2 shrink-0" style="max-width:${m.hudMaxW}px;min-height:24px;">
+                <span id="hudStatus" aria-live="polite" class="px-2.5 py-0.5 rounded-full text-xs font-medium truncate" style="background:var(--m3-surface-container);color:var(--m3-on-surface-muted);"></span>
+                <span id="hudFree" class="px-2 py-0.5 rounded-full text-xs font-mono tabular-nums shrink-0" style="background:var(--m3-surface-container);color:var(--m3-on-surface-muted);"></span>
+              </div>
+            </div>
+          `;
+        } else {
+          const cardPad = m.isCompactHeight ? 'p-2.5' : 'p-3';
+          const showBottomNewGame = !m.isCompactHeight && m.boardPx >= 360;
+          const availSideH = state.vpH - m.pad * 2 - m.topBarH - (m.topBarH > 0 ? 12 : 0);
+          appRoot.innerHTML = `
+            <div id="layoutContainer" class="w-full h-full flex flex-col items-center justify-center" style="padding:${m.pad}px;">
+              ${!m.isCompactHeight ? `
+                <div id="topBar" class="w-full flex items-center justify-between mb-3 shrink-0" style="max-width:${m.hudMaxW}px;height:${m.topBarH}px;">
+                  <div class="flex items-center gap-2.5">
+                    <div class="w-3.5 h-3.5 rounded-full" style="background:linear-gradient(135deg,#F42A2A,#FFD426,#1E4FD8);"></div>
+                    <span class="text-xl font-bold tracking-tight">ColorLinez</span>
+                  </div>
+                  <div id="actionSlot">${renderActionButtons(false)}</div>
+                </div>
+              ` : ''}
+
+              <div class="flex items-center justify-center min-h-0" style="gap:${m.gap}px;">
+                ${buildBoardShellHtml(m)}
+
+                <div id="sidePanel" class="flex flex-col justify-between shrink-0 overflow-y-auto" style="width:${m.sideW}px;max-height:${Math.max(m.boardPx, availSideH)}px;min-height:${Math.min(m.boardPx, availSideH)}px;">
+                  <div class="space-y-2">
+                    ${m.isCompactHeight ? `
+                      <div class="flex items-center justify-between gap-1">
+                        <span class="text-sm font-bold tracking-tight truncate">ColorLinez</span>
+                        <div id="actionSlot">${renderActionButtons(true)}</div>
+                      </div>
+                    ` : ''}
+
+                    <div class="grid grid-cols-2 gap-2">
+                      <div class="rounded-2xl ${cardPad} border" style="background:var(--m3-surface);border-color:var(--m3-outline);">
+                        <div class="text-xs font-medium" style="color:var(--m3-on-surface-muted);">Score</div>
+                        <div id="hudScore" class="text-xl font-bold font-mono tabular-nums mt-0.5">0</div>
+                      </div>
+                      <div class="rounded-2xl ${cardPad} border" style="background:var(--m3-surface);border-color:var(--m3-outline);">
+                        <div class="text-xs font-medium" style="color:var(--m3-on-surface-muted);">Best</div>
+                        <div id="hudBest" class="text-xl font-bold font-mono tabular-nums mt-0.5">0</div>
+                      </div>
+                    </div>
+
+                    <div class="rounded-2xl ${cardPad} border space-y-1.5" style="background:var(--m3-surface);border-color:var(--m3-outline);">
+                      <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold" style="color:var(--m3-on-surface-muted);">Next 3</span>
+                        <span id="hudFree" class="text-xs font-mono tabular-nums" style="color:var(--m3-on-surface-muted);"></span>
+                      </div>
+                      <div id="hudNext" class="flex items-center justify-around py-1"></div>
+                    </div>
+
+                    <div id="hudStatus" aria-live="polite" class="rounded-2xl px-3 py-2 text-xs font-medium border leading-snug" style="background:var(--m3-surface-container);border-color:var(--m3-outline);color:var(--m3-on-surface-muted);"></div>
+                  </div>
+
+                  <div class="space-y-2 pt-2">
+                    ${m.isDesktopLike ? `
+                      <div class="rounded-2xl p-3 text-xs space-y-1 border" style="background:var(--m3-surface-container);border-color:var(--m3-outline);color:var(--m3-on-surface-muted);">
+                        <div class="font-semibold" style="color:var(--m3-on-surface);">Desktop Controls</div>
+                        <div>Click or Arrow keys + Enter</div>
+                        <div>Ctrl+N New Game · Ctrl+M Mute</div>
+                      </div>
+                    ` : ''}
+                    ${showBottomNewGame ? `
+                      <button data-action="restart" type="button" class="w-full py-2.5 rounded-full text-xs font-semibold cursor-pointer transition"
+                        style="background:var(--m3-primary-container);color:var(--m3-on-primary-container);">
+                        Start a new game
+                      </button>
+                    ` : ''}
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        bindAppEvents();
+      }
+
+      function bindAppEvents() {
+        const appRoot = document.getElementById('appRoot');
+        appRoot.querySelectorAll('.cell-btn').forEach(btn => {
+          const r = Number(btn.dataset.r);
+          const c = Number(btn.dataset.c);
+          btn.addEventListener('click', () => handleCellClick(r, c));
+          btn.addEventListener('mouseenter', () => {
+            if (state.selected && !state.animating && !state.gameOver && state.board[r][c] === null) {
+              const p = findPath(state.selected.r, state.selected.c, r, c);
+              if (p) {
+                state.hoverPath = p;
+                state.hoverBlockedCell = null;
+              } else {
+                state.hoverPath = [];
+                state.hoverBlockedCell = keyOf(r, c);
+              }
+              patchBoardCells();
+            } else if (state.hoverPath.length > 0 || state.hoverBlockedCell) {
+              state.hoverPath = [];
+              state.hoverBlockedCell = null;
+              patchBoardCells();
+            }
+          });
+        });
+
+        const boardSurface = document.getElementById('boardSurface');
+        if (boardSurface) {
+          boardSurface.addEventListener('mouseleave', () => {
+            if (state.hoverPath.length > 0 || state.hoverBlockedCell) {
+              state.hoverPath = [];
+              state.hoverBlockedCell = null;
+              patchBoardCells();
+            }
+          });
+        }
+
+        bindActionSlotEvents();
+      }
+
+      function bindActionSlotEvents() {
+        document.getElementById('appRoot').querySelectorAll('[data-action]').forEach(el => {
+          el.onclick = () => {
+            const act = el.dataset.action;
+            if (act === 'mute') {
+              state.muted = !state.muted;
+              saveState();
+              patchActionButtons();
+            } else if (act === 'rules') {
+              openRulesModal();
+            } else if (act === 'restart') {
+              newGame();
+            }
+          };
+        });
+      }
+
+      function currentOrbPx() {
+        const m = computeLayoutMetrics(state.vpW, state.vpH);
+        const framePad = m.boardPx >= 460 ? 8 : (m.boardPx >= 260 ? 5 : 4);
+        const cellGap = m.boardPx >= 460 ? 4 : (m.boardPx >= 260 ? 2.5 : 2);
+        const cellPx = (m.boardPx - framePad * 2 - cellGap * (GRID - 1)) / GRID;
+        return { cellPx, orbPx: Math.max(12, Math.floor(cellPx * 0.75)) };
+      }
+
+      function patchBoardCells() {
+        const { cellPx, orbPx } = currentOrbPx();
+        const hoverSet = new Set(state.hoverPath.map(p => keyOf(p.r, p.c)));
+
+        document.querySelectorAll('#boardGrid .cell-btn').forEach(btn => {
+          const r = Number(btn.dataset.r);
+          const c = Number(btn.dataset.c);
+          const val = state.board[r][c];
+          const k = keyOf(r, c);
+          const isSel = !!(state.selected && state.selected.r === r && state.selected.c === c);
+          const isKb = !!(state.kbFocus && state.kbFocus.r === r && state.kbFocus.c === c);
+          const isShake = state.shakingCell === k;
+          const isBlocked = state.hoverBlockedCell === k;
+          const isPathDot = hoverSet.has(k) && val === null;
+
+          btn.classList.toggle('cell-selected', isSel);
+          btn.classList.toggle('cell-kb-focus', isKb);
+          btn.classList.toggle('cell-shake', isShake);
+          btn.classList.toggle('cell-blocked-hover', isBlocked);
+          btn.setAttribute('aria-label', `Row ${r + 1}, Column ${c + 1}${val !== null ? ', ' + COLORS[val].name + ' ball' : ', empty'}`);
+
+          let animCls = '';
+          if (state.clearingCells.has(k)) animCls = 'orb-clear';
+          else if (state.spawnedCells.has(k)) animCls = 'orb-spawn';
+          else if (isSel) animCls = 'orb-selected';
+
+          const sig = val !== null
+            ? `orb:${val}:${orbPx}:${animCls}`
+            : (isPathDot ? `dot:${Math.max(5, Math.floor(cellPx * 0.2))}` : 'empty');
+
+          if (btn.dataset.sig !== sig) {
+            btn.dataset.sig = sig;
+            if (val !== null) {
+              btn.innerHTML = orbHtml(val, orbPx, animCls);
+            } else if (isPathDot) {
+              const dotPx = Math.max(5, Math.floor(cellPx * 0.2));
+              btn.innerHTML = `<div style="width:${dotPx}px;height:${dotPx}px;border-radius:9999px;background:var(--m3-primary);opacity:0.55;pointer-events:none;"></div>`;
+            } else {
+              btn.innerHTML = '';
+            }
+          }
+        });
+      }
+
+      function patchFloatingScore() {
+        const layer = document.getElementById('floatLayer');
+        if (!layer) return;
+        if (!state.floatingScore) {
+          layer.innerHTML = '';
+          layer.dataset.floatKey = '';
+          return;
+        }
+        const fKey = `${state.floatingScore.r},${state.floatingScore.c},${state.floatingScore.text}`;
+        if (layer.dataset.floatKey === fKey) return;
+        layer.dataset.floatKey = fKey;
+        const leftPct = ((state.floatingScore.c + 0.5) / GRID) * 100;
+        const topPct  = ((state.floatingScore.r + 0.5) / GRID) * 100;
+        layer.innerHTML = `
+          <div class="score-float absolute z-20 px-2.5 py-1 rounded-full text-xs font-bold shadow-lg whitespace-nowrap"
+               style="left:${leftPct}%;top:${topPct}%;background:var(--m3-primary);color:var(--m3-on-primary);">
+            ${state.floatingScore.text}
+          </div>
+        `;
+      }
+
+      function patchHudText() {
+        const m = computeLayoutMetrics(state.vpW, state.vpH);
+        const scoreEl = document.getElementById('hudScore');
+        const bestEl  = document.getElementById('hudBest');
+        const nextEl  = document.getElementById('hudNext');
+        const statusEl = document.getElementById('hudStatus');
+        const freeEl  = document.getElementById('hudFree');
+
+        if (scoreEl) scoreEl.textContent = String(state.score);
+        if (bestEl) bestEl.textContent = String(state.bestScore);
+        if (statusEl) statusEl.textContent = state.statusText;
+        if (freeEl) freeEl.textContent = `${emptyCells().length} free`;
+        if (nextEl) {
+          const nextOrbPx = m.mode === 'wide'
+            ? (m.isCompactHeight ? 22 : 28)
+            : (m.boardPx < 250 ? 15 : (state.vpW < 400 ? 20 : 24));
+          const sig = `${state.nextColors.join(',')}:${nextOrbPx}`;
+          if (nextEl.dataset.sig !== sig) {
+            nextEl.dataset.sig = sig;
+            nextEl.innerHTML = renderNextBallsHtml(nextOrbPx);
+          }
+        }
+      }
+
+      function patchActionButtons() {
+        const m = computeLayoutMetrics(state.vpW, state.vpH);
+        const slot = document.getElementById('actionSlot');
+        if (slot) {
+          slot.innerHTML = renderActionButtons(m.isCompactHeight);
+          bindActionSlotEvents();
+        }
+      }
+
+      function patchDynamicUI() {
+        patchBoardCells();
+        patchHudText();
+        patchFloatingScore();
+      }
+
+      function updateViewportFrame(m) {
+        const frame = document.getElementById('deviceFrame');
+        const stage = document.getElementById('stageContainer');
+        const wrap = document.getElementById('scaleWrapper');
+
+        frame.style.width = state.vpW + 'px';
+        frame.style.height = state.vpH + 'px';
+        frame.style.borderRadius = state.radius + 'px';
+        frame.classList.toggle('m3-light', state.theme === 'light');
+        frame.classList.toggle('m3-dark', state.theme === 'dark');
+
+        const maxStageW = Math.max(280, stage.clientWidth - 32);
+        const maxStageH = Math.max(420, window.innerHeight - 250);
+        const scale = Math.min(1, maxStageW / state.vpW, maxStageH / state.vpH);
+
+        frame.style.transform = `scale(${scale})`;
+        wrap.style.width = Math.round(state.vpW * scale) + 'px';
+        wrap.style.height = Math.round(state.vpH * scale) + 'px';
+
+        document.getElementById('widthSlider').value = state.vpW;
+        document.getElementById('heightSlider').value = state.vpH;
+        document.getElementById('widthVal').textContent = state.vpW + 'dp';
+        document.getElementById('heightVal').textContent = state.vpH + 'dp';
+        const modeLabel = m.mode === 'wide'
+          ? (m.isCompactHeight ? 'Compact Landscape' : 'Wide Split')
+          : 'Stacked Portrait';
+        document.getElementById('layoutBadge').textContent = `${modeLabel} · ${Math.round(scale * 100)}%`;
+
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+          const active = btn.dataset.preset === state.preset;
+          btn.style.background = active ? 'var(--primary, #3B82F6)' : 'var(--background, #0F1117)';
+          btn.style.color = active ? 'var(--primary-foreground, #FFFFFF)' : 'var(--foreground, #F1F5F9)';
+          btn.style.borderColor = active ? 'var(--primary, #3B82F6)' : 'var(--border, #2A303C)';
+        });
+
+        const lightBtn = document.getElementById('studioThemeLight');
+        const darkBtn  = document.getElementById('studioThemeDark');
+        [[lightBtn, 'light'], [darkBtn, 'dark']].forEach(([btn, t]) => {
+          const active = state.theme === t;
+          btn.style.background = active ? 'var(--primary, #3B82F6)' : 'var(--background, #0F1117)';
+          btn.style.color = active ? 'var(--primary-foreground, #FFFFFF)' : 'var(--foreground, #F1F5F9)';
+          btn.style.borderColor = active ? 'var(--primary, #3B82F6)' : 'var(--border, #2A303C)';
+        });
+      }
+
+      function renderAll() {
+        const m = computeLayoutMetrics(state.vpW, state.vpH);
+        const shellKey = `${m.mode}:${m.isCompactHeight}:${m.isDesktopLike}:${m.boardPx >= 360}`;
+        if (mountedShellKey !== shellKey) {
+          mountedShellKey = shellKey;
+          mountLayoutShell(m);
+        } else {
+          const boardSurface = document.getElementById('boardSurface');
+          const boardGrid = document.getElementById('boardGrid');
+          if (boardSurface && boardGrid) {
+            const framePad = m.boardPx >= 460 ? 8 : (m.boardPx >= 260 ? 5 : 4);
+            const cellGap = m.boardPx >= 460 ? 4 : (m.boardPx >= 260 ? 2.5 : 2);
+            boardSurface.style.width = m.boardPx + 'px';
+            boardSurface.style.height = m.boardPx + 'px';
+            boardSurface.style.padding = framePad + 'px';
+            boardGrid.style.gap = cellGap + 'px';
+          }
+          const container = document.getElementById('layoutContainer');
+          if (container) container.style.padding = m.pad + 'px';
+          const topBar = document.getElementById('topBar');
+          if (topBar) {
+            topBar.style.maxWidth = m.hudMaxW + 'px';
+            topBar.style.height = m.topBarH + 'px';
+          }
+          const hudStrip = document.getElementById('hudStrip');
+          if (hudStrip) hudStrip.style.maxWidth = m.hudMaxW + 'px';
+          const footerBar = document.getElementById('footerBar');
+          if (footerBar) footerBar.style.maxWidth = m.hudMaxW + 'px';
+          const sidePanel = document.getElementById('sidePanel');
+          if (sidePanel) {
+            sidePanel.style.width = m.sideW + 'px';
+            const availSideH = state.vpH - m.pad * 2 - m.topBarH - (m.topBarH > 0 ? 12 : 0);
+            sidePanel.style.maxHeight = Math.max(m.boardPx, availSideH) + 'px';
+            sidePanel.style.minHeight = Math.min(m.boardPx, availSideH) + 'px';
+          }
+        }
+        patchDynamicUI();
+        updateViewportFrame(m);
+      }
+
+      function renderPaletteStrips() {
+        // Order Red, Brown, Green adjacent so user can immediately judge separation
+        const order = [0, 6, 3, 1, 4, 2, 5];
+        const html = order.map(id => {
+          const c = COLORS[id];
+          return `
+            <div class="flex items-center gap-1.5">
+              ${orbHtml(c.id, 20)}
+              <span>${c.name}</span>
+            </div>
+          `;
+        }).join('');
+        document.getElementById('paletteStripDark').innerHTML = html;
+        document.getElementById('paletteStripLight').innerHTML = html;
+      }
+
+      // --- Studio controls ---
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.dataset.preset;
+          const p = PRESETS[key];
+          state.preset = key;
+          state.vpW = p.w;
+          state.vpH = p.h;
+          state.radius = p.radius;
+          renderAll();
+        });
+      });
+
+      document.getElementById('widthSlider').addEventListener('input', (e) => {
+        state.preset = 'custom';
+        state.vpW = Number(e.target.value);
+        state.radius = state.vpW >= 900 ? 14 : 24;
+        renderAll();
+      });
+
+      document.getElementById('heightSlider').addEventListener('input', (e) => {
+        state.preset = 'custom';
+        state.vpH = Number(e.target.value);
+        renderAll();
+      });
+
+      document.getElementById('studioThemeLight').addEventListener('click', () => { state.theme = 'light'; renderAll(); });
+      document.getElementById('studioThemeDark').addEventListener('click', () => { state.theme = 'dark'; renderAll(); });
+      document.getElementById('demoComboBtn').addEventListener('click', setupSixLineDemo);
+      document.getElementById('demoGameOverBtn').addEventListener('click', () => previewGameOver(false));
+      document.getElementById('demoHighScoreBtn').addEventListener('click', () => previewGameOver(true));
+      document.getElementById('exitDemoBtn').addEventListener('click', exitDemoMode);
+
+      document.getElementById('closeRulesBtn').addEventListener('click', closeModals);
+      document.getElementById('rulesGotItBtn').addEventListener('click', closeModals);
+      document.getElementById('goPlayAgainBtn').addEventListener('click', newGame);
+
+      // Rules modal closes on backdrop click; Game Over modal intentionally requires "Start a new game"
+      document.getElementById('rulesModal').addEventListener('click', (e) => {
+        if (e.target.id === 'rulesModal') closeModals();
+      });
+
+      // Desktop keyboard navigation & guarded Ctrl+N / Ctrl+M shortcuts
+      window.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+        // Ctrl+N (New Game) and Ctrl+M (Mute) — prevents accidental single-key presses
+        if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) {
+          const k = e.key.toLowerCase();
+          if (k === 'n') {
+            e.preventDefault();
+            newGame();
+            return;
+          }
+          if (k === 'm') {
+            e.preventDefault();
+            state.muted = !state.muted;
+            saveState();
+            patchActionButtons();
+            return;
+          }
+          return;
+        }
+
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+        if (isRulesModalOpen()) {
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            closeModals();
+          }
+          return;
+        }
+
+        if (isGameOverModalOpen()) {
+          // Single-option Game Over dialog: Enter/Space on focused button starts a new game; ignore stray board keys
+          return;
+        }
+
+        if (e.key === 'Escape') {
+          state.selected = null;
+          state.hoverPath = [];
+          state.hoverBlockedCell = null;
+          patchDynamicUI();
+          return;
+        }
+
+        const moves = {
+          ArrowUp: [-1, 0], w: [-1, 0], W: [-1, 0],
+          ArrowDown: [1, 0], s: [1, 0], S: [1, 0],
+          ArrowLeft: [0, -1], a: [0, -1], A: [0, -1],
+          ArrowRight: [0, 1], d: [0, 1], D: [0, 1]
+        };
+        if (moves[e.key]) {
+          e.preventDefault();
+          const [dr, dc] = moves[e.key];
+          if (!state.kbFocus) state.kbFocus = { r: 4, c: 4 };
+          else {
+            state.kbFocus = {
+              r: (state.kbFocus.r + dr + GRID) % GRID,
+              c: (state.kbFocus.c + dc + GRID) % GRID
+            };
+          }
+          if (state.selected && state.board[state.kbFocus.r][state.kbFocus.c] === null) {
+            const p = findPath(state.selected.r, state.selected.c, state.kbFocus.r, state.kbFocus.c);
+            state.hoverPath = p || [];
+            state.hoverBlockedCell = p ? null : keyOf(state.kbFocus.r, state.kbFocus.c);
+          } else {
+            state.hoverPath = [];
+            state.hoverBlockedCell = null;
+          }
+          patchBoardCells();
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          const active = document.activeElement;
+          const isBoardContext = !active || active === document.body || active.classList.contains('cell-btn');
+          if (state.kbFocus && isBoardContext) {
+            e.preventDefault();
+            handleCellClick(state.kbFocus.r, state.kbFocus.c);
+          }
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        updateViewportFrame(computeLayoutMetrics(state.vpW, state.vpH));
+      });
+
+      // Init
+      renderPaletteStrips();
+      if (!loadState()) {
+        newGame();
+      } else {
+        renderAll();
+        if (state.gameOver) openGameOverModal();
+      }
+    })();
+  </script>
+</body>
+</html>
