@@ -48,6 +48,11 @@ fun GameScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
+    CollectGameHaptics(
+        hapticCues = viewModel.hapticCues,
+        isMuted = uiState.isMuted,
+    )
+
     GameScreenContent(
         uiState = uiState,
         hingeLayout = hingeLayout,
