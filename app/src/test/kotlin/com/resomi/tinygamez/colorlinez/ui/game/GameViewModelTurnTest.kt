@@ -1,5 +1,6 @@
 package com.resomi.tinygamez.colorlinez.ui.game
 
+import com.resomi.tinygamez.colorlinez.data.NoOpGameStorage
 import com.resomi.tinygamez.colorlinez.domain.BallColor
 import com.resomi.tinygamez.colorlinez.domain.Board
 import com.resomi.tinygamez.colorlinez.domain.GameEngine
@@ -39,6 +40,7 @@ class GameViewModelTurnTest {
     @Test
     fun init_startsWithFiveBallsThreePreviewsAndLoadedState() = runTest(testDispatcher) {
         val vm = GameViewModel(random = Random(42), timings = AnimationTimings.Instant)
+        advanceUntilIdle()
         val state = vm.uiState.value
 
         assertTrue(state.isLoaded)
@@ -61,6 +63,7 @@ class GameViewModelTurnTest {
         )
         val vm = GameViewModel(
             engine = GameEngine,
+            storage = NoOpGameStorage,
             random = Random(1),
             timings = AnimationTimings.Default,
             initialStateOverride = GameUiState(board = board, isLoaded = true),
@@ -86,6 +89,7 @@ class GameViewModelTurnTest {
         val board = Board.EMPTY.withCell(start, BallColor.GREEN)
         val vm = GameViewModel(
             engine = GameEngine,
+            storage = NoOpGameStorage,
             random = Random(7),
             timings = AnimationTimings.Instant,
             initialStateOverride = GameUiState(
@@ -121,6 +125,7 @@ class GameViewModelTurnTest {
         )
         val vm = GameViewModel(
             engine = GameEngine,
+            storage = NoOpGameStorage,
             random = Random(3),
             timings = AnimationTimings.Instant,
             initialStateOverride = GameUiState(board = board, isLoaded = true),
@@ -153,6 +158,7 @@ class GameViewModelTurnTest {
         )
         val vm = GameViewModel(
             engine = GameEngine,
+            storage = NoOpGameStorage,
             random = Random(9),
             timings = AnimationTimings.Instant,
             initialStateOverride = GameUiState(board = board, isLoaded = true),
@@ -173,6 +179,7 @@ class GameViewModelTurnTest {
         val board = Board.EMPTY.withCell(start, BallColor.RED)
         val vm = GameViewModel(
             engine = GameEngine,
+            storage = NoOpGameStorage,
             random = Random(15),
             timings = AnimationTimings.Default,
             initialStateOverride = GameUiState(
