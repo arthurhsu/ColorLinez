@@ -1,0 +1,110 @@
+package com.resomi.tinygamez.colorlinez.domain
+
+/** The seven distinct ball colors used on the ColorLinez board. */
+enum class BallColor {
+    RED,
+    YELLOW,
+    BLUE,
+    GREEN,
+    CYAN,
+    MAGENTA,
+    BROWN,
+}
+
+/** Bounds-checked coordinate on the 9×9 ColorLinez board. */
+data class GridPos(
+    val row: Int,
+    val col: Int,
+) : Comparable<GridPos> {
+    init {
+        require(row in 0 until Board.SIZE) {
+            "Row must be in 0 until ${Board.SIZE}, got $row"
+        }
+        require(col in 0 until Board.SIZE) {
+            "Col must be in 0 until ${Board.SIZE}, got $col"
+        }
+    }
+
+    /** Row-major flat index in `0 until Board.CELL_COUNT`. */
+    val index: Int
+        get() = row * Board.SIZE + col
+
+    override fun compareTo(other: GridPos): Int {
+        val rowDiff = row.compareTo(other.row)
+        return if (rowDiff != 0) rowDiff else col.compareTo(other.col)
+    }
+
+    companion object {
+        fun isInBounds(row: Int, col: Int): Boolean =
+            row in 0 until Board.SIZE && col in 0 until Board.SIZE
+
+        fun fromIndex(index: Int): GridPos {
+            require(index in 0 until Board.CELL_COUNT) {
+                "Index must be in 0 until ${Board.CELL_COUNT}, got $index"
+            }
+            return GridPos(row = index / Board.SIZE, col = index % Board.SIZE)
+        }
+    }
+}
+
+/** Immutable 9×9 game board backed by a flat 81-element row-major cell list. */
+class Board(cells: List<BallColor?> = List(CELL_COUNT) { null }) {
+    val cells: List<BallColor?> = cells.toList()
+
+    init {
+        require(this.cells.size == CELL_COUNT) {
+            "Board must contain exactly $CELL_COUNT cells, got ${this.cells.size}"
+        }
+    }
+
+    val ballCount: Int = this.cells.count { it != null }
+    val emptyCount: Int get() = CELL_COUNT - ballCount
+    val isFull: Boolean get() = ballCount == CELL_COUNT
+    val isEmpty: Boolean get() = ballCount == 0
+
+    operator fun get(pos: GridPos): BallColor? = cells[pos.index]
+
+    operator fun get(row: Int, col: Int): BallColor? = this[GridPos(row, col)]
+
+    fun withCell(pos: GridPos, color: BallColor?): Board {
+        if (cells[pos.index] == color) return this
+        val updated = cells.toMutableList()
+        updated[pos.index] = color
+        return Board(updated)
+    }
+
+    fun withCells(updates: Map<GridPos, BallColor?>): Board {
+        if (updates.isEmpty()) return this
+        var changed = false
+        val updated = cells.toMutableList()
+        for ((pos, color) in updates) {
+            if (updated[pos.index] != color) {
+                updated[pos.index] = color
+                changed = true
+            }
+        }
+        return if (changed) Board(updated) else this
+    }
+
+    /** Returns all empty positions in deterministic row-major `(row, col)` order. */
+    fun emptyPositions(): List<GridPos> = buildList(emptyCount) {
+        for (index in cells.indices) {
+            if (cells[index] == null) {
+                add(GridPos.fromIndex(index))
+            }
+        }
+    }
+
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is Board && cells == other.cells)
+
+    override fun hashCode(): Int = cells.hashCode()
+
+    override fun toString(): String = "Board(ballCount=$ballCount, emptyCount=$emptyCount)"
+
+    companion object {
+        const val SIZE: Int = 9
+        const val CELL_COUNT: Int = SIZE * SIZE
+        val EMPTY: Board = Board()
+    }
+}
