@@ -58,6 +58,7 @@ data class GameUiState(
     val statusMessage: String = STATUS_SELECT_BALL,
     val isAnimating: Boolean = false,
     val isGameOver: Boolean = false,
+    val isMuted: Boolean = false,
     val isLoaded: Boolean = false,
 ) {
     val isNewBest: Boolean

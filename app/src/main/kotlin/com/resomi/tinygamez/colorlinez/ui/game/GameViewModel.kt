@@ -2,11 +2,16 @@ package com.resomi.tinygamez.colorlinez.ui.game
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.resomi.tinygamez.colorlinez.data.ActiveGameSnapshot
+import com.resomi.tinygamez.colorlinez.data.GameStorage
+import com.resomi.tinygamez.colorlinez.data.LoadedGameState
+import com.resomi.tinygamez.colorlinez.data.NoOpGameStorage
 import com.resomi.tinygamez.colorlinez.domain.BallColor
 import com.resomi.tinygamez.colorlinez.domain.Board
 import com.resomi.tinygamez.colorlinez.domain.GameEngine
 import com.resomi.tinygamez.colorlinez.domain.GridPos
 import com.resomi.tinygamez.colorlinez.domain.LineClearGroup
+import java.io.IOException
 import kotlin.random.Random
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -15,20 +20,25 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-/** Orchestrates ColorLinez player turns, stepped animations, and game resets. */
+/** Orchestrates ColorLinez player turns, stepped animations, persistence, and resets. */
 class GameViewModel internal constructor(
     private val engine: GameEngine,
+    private val storage: GameStorage,
     private val random: Random,
     private val timings: AnimationTimings,
     initialStateOverride: GameUiState?,
 ) : ViewModel() {
     constructor(
         engine: GameEngine = GameEngine,
+        storage: GameStorage = NoOpGameStorage,
         random: Random = Random.Default,
         timings: AnimationTimings = AnimationTimings.Default,
     ) : this(
         engine = engine,
+        storage = storage,
         random = random,
         timings = timings,
         initialStateOverride = null,
@@ -37,6 +47,8 @@ class GameViewModel internal constructor(
     private val _uiState = MutableStateFlow(GameUiState())
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
+    private val saveMutex = Mutex()
+    private var highWaterBestScore: Int = 0
     private var sessionId: Long = 0L
     private var nextFloatId: Long = 0L
     private var turnJob: Job? = null
@@ -46,9 +58,12 @@ class GameViewModel internal constructor(
 
     init {
         if (initialStateOverride != null) {
+            highWaterBestScore = initialStateOverride.bestScore
             _uiState.value = initialStateOverride
         } else {
-            startNewGame()
+            viewModelScope.launch {
+                loadInitialState()
+            }
         }
     }
 
@@ -124,6 +139,21 @@ class GameViewModel internal constructor(
             if (activeSession != sessionId) return@launch
 
             if (moveResult.didClear) {
+                val finalNextColors = moveResult.nextColorsAfterRefill ?: current.nextColors
+                val postClearScore = current.score + moveResult.totalPoints
+                val postClearBest = maxOf(current.bestScore, postClearScore)
+                enqueueSaveActiveGame(
+                    snapshot = ActiveGameSnapshot(
+                        board = moveResult.boardAfterRefill,
+                        nextColors = finalNextColors,
+                        score = postClearScore,
+                        prevBestBeforeRun = current.prevBestBeforeRun,
+                        isGameOver = false,
+                    ),
+                    bestScore = postClearBest,
+                    expectedSession = activeSession,
+                )
+
                 animateLineClear(
                     groups = moveResult.clearGroups,
                     totalPoints = moveResult.totalPoints,
@@ -137,7 +167,7 @@ class GameViewModel internal constructor(
                     animateRefill(
                         boardAfterRefill = moveResult.boardAfterRefill,
                         refillPositions = moveResult.emptyBoardRefillPositions,
-                        nextColorsAfterRefill = moveResult.nextColorsAfterRefill ?: current.nextColors,
+                        nextColorsAfterRefill = finalNextColors,
                         activeSession = activeSession,
                     )
                     if (activeSession != sessionId) return@launch
@@ -161,6 +191,19 @@ class GameViewModel internal constructor(
                 board = moveResult.boardAfterMove,
                 incomingColors = _uiState.value.nextColors,
                 random = random,
+            )
+            val settledScore = current.score + spawnResult.totalLuckyPoints
+            val settledBest = maxOf(current.bestScore, settledScore)
+            enqueueSaveActiveGame(
+                snapshot = ActiveGameSnapshot(
+                    board = spawnResult.finalBoard,
+                    nextColors = spawnResult.finalNextColors,
+                    score = settledScore,
+                    prevBestBeforeRun = current.prevBestBeforeRun,
+                    isGameOver = spawnResult.isGameOver,
+                ),
+                bestScore = settledBest,
+                expectedSession = activeSession,
             )
 
             _uiState.update {
@@ -223,12 +266,71 @@ class GameViewModel internal constructor(
         }
     }
 
+    fun toggleMute() {
+        val current = _uiState.value
+        if (!current.isLoaded) return
+        val newMuted = !current.isMuted
+        _uiState.update { it.copy(isMuted = newMuted) }
+        viewModelScope.launch {
+            saveMutex.withLock {
+                try {
+                    storage.saveMuted(_uiState.value.isMuted)
+                } catch (_: IOException) {
+                    // Best-effort persistence; keep gameplay uninterrupted.
+                }
+            }
+        }
+    }
+
     fun startNewGame() {
+        val current = _uiState.value
+        if (!current.isLoaded) return
+        startFreshGameInternal(
+            preservedBest = maxOf(current.bestScore, highWaterBestScore),
+            preservedMuted = current.isMuted,
+        )
+    }
+
+    private suspend fun loadInitialState() {
+        val loaded = try {
+            storage.load()
+        } catch (_: IOException) {
+            LoadedGameState(activeGame = null, bestScore = 0, isMuted = false)
+        }
+        highWaterBestScore = maxOf(highWaterBestScore, loaded.bestScore)
+        val saved = loaded.activeGame
+        if (saved != null) {
+            _uiState.value = GameUiState(
+                board = saved.board,
+                nextColors = saved.nextColors,
+                score = saved.score,
+                bestScore = loaded.bestScore,
+                prevBestBeforeRun = saved.prevBestBeforeRun,
+                statusMessage = if (saved.isGameOver) {
+                    GameUiState.STATUS_GAME_OVER
+                } else {
+                    GameUiState.STATUS_SELECT_BALL
+                },
+                isGameOver = saved.isGameOver,
+                isMuted = loaded.isMuted,
+                isLoaded = true,
+            )
+        } else {
+            startFreshGameInternal(
+                preservedBest = loaded.bestScore,
+                preservedMuted = loaded.isMuted,
+            )
+        }
+    }
+
+    private fun startFreshGameInternal(
+        preservedBest: Int,
+        preservedMuted: Boolean,
+    ) {
         sessionId++
         cancelTransientJobs()
 
         val activeSession = sessionId
-        val preservedBest = _uiState.value.bestScore
         val initial = engine.createInitialState(random)
 
         _uiState.value = GameUiState(
@@ -245,7 +347,20 @@ class GameViewModel internal constructor(
             statusMessage = GameUiState.STATUS_SELECT_BALL,
             isAnimating = false,
             isGameOver = false,
+            isMuted = preservedMuted,
             isLoaded = true,
+        )
+
+        enqueueSaveActiveGame(
+            snapshot = ActiveGameSnapshot(
+                board = initial.board,
+                nextColors = initial.nextColors,
+                score = 0,
+                prevBestBeforeRun = preservedBest,
+                isGameOver = false,
+            ),
+            bestScore = preservedBest,
+            expectedSession = activeSession,
         )
 
         if (timings.spawnMs > 0L) {
@@ -256,6 +371,24 @@ class GameViewModel internal constructor(
             }
         } else {
             _uiState.update { it.copy(spawningPositions = emptySet()) }
+        }
+    }
+
+    private fun enqueueSaveActiveGame(
+        snapshot: ActiveGameSnapshot,
+        bestScore: Int,
+        expectedSession: Long,
+    ) {
+        highWaterBestScore = maxOf(highWaterBestScore, bestScore, snapshot.score)
+        viewModelScope.launch {
+            saveMutex.withLock {
+                if (expectedSession != sessionId) return@withLock
+                try {
+                    storage.saveActiveGame(snapshot, bestScore)
+                } catch (_: IOException) {
+                    // Best-effort auto-save; never crash active gameplay on disk failure.
+                }
+            }
         }
     }
 
