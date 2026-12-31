@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,7 +38,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -53,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.resomi.tinygamez.colorlinez.domain.BallColor
 import com.resomi.tinygamez.colorlinez.domain.Board
+import com.resomi.tinygamez.colorlinez.domain.GameEngine
 import com.resomi.tinygamez.colorlinez.domain.GridPos
 import com.resomi.tinygamez.colorlinez.ui.theme.ColorLinezTheme
 import com.resomi.tinygamez.colorlinez.ui.theme.LocalBoardColors
@@ -82,12 +89,45 @@ fun GameBoard(
     modifier: Modifier = Modifier,
 ) {
     val boardColors = LocalBoardColors.current
+    val context = LocalContext.current
     val boardShape = RoundedCornerShape(16.dp)
     val cellShape = RoundedCornerShape(8.dp)
+
+    val noDropPointerIcon = remember(context) {
+        runCatching {
+            PointerIcon(
+                android.view.PointerIcon.getSystemIcon(
+                    context,
+                    android.view.PointerIcon.TYPE_NO_DROP,
+                ),
+            )
+        }.getOrDefault(PointerIcon.Default)
+    }
+
+    var hoveredPos by remember { mutableStateOf<GridPos?>(null) }
+    val handleHoverEnter: (GridPos) -> Unit = remember { { pos -> hoveredPos = pos } }
+    val handleHoverExit: (GridPos) -> Unit = remember {
+        { exited -> if (hoveredPos == exited) hoveredPos = null }
+    }
+
+    val hoverPreview = remember(board, selectedPos, hoveredPos) {
+        val target = hoveredPos
+        if (selectedPos != null && target != null && board[target] == null) {
+            val path = GameEngine.findShortestPath(board, selectedPos, target)
+            if (path != null) {
+                HoverPreviewState(pathCells = path.toSet(), blockedPos = null)
+            } else {
+                HoverPreviewState(pathCells = emptySet(), blockedPos = target)
+            }
+        } else {
+            HoverPreviewState.EMPTY
+        }
+    }
 
     val innerBoardSize = (boardSize - framePadding * 2).coerceAtLeast(0.dp)
     val cellSize = ((innerBoardSize - cellGap * (Board.SIZE - 1)) / Board.SIZE).coerceAtLeast(0.dp)
     val orbSize = (cellSize * 0.76f).coerceAtLeast(10.dp)
+    val pathDotSize = (cellSize * 0.22f).coerceIn(5.dp, 10.dp)
 
     Box(
         modifier = modifier
@@ -96,6 +136,16 @@ fun GameBoard(
             .shadow(elevation = 8.dp, shape = boardShape)
             .clip(boardShape)
             .background(boardColors.boardFrame)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.type == PointerEventType.Exit) {
+                            hoveredPos = null
+                        }
+                    }
+                }
+            }
             .padding(framePadding),
     ) {
         Column(
@@ -116,16 +166,31 @@ fun GameBoard(
                         val isSpawning = pos in spawningPositions
                         val isClearing = pos in clearingPositions
                         val isShaking = shakingPos == pos
+                        val isHovered = hoveredPos == pos
+                        val isPathStep = pos in hoverPreview.pathCells
+                        val isHoverBlocked = hoverPreview.blockedPos == pos
+                        val pointerIcon = when {
+                            isHoverBlocked -> noDropPointerIcon
+                            ballColor != null || isPathStep -> PointerIcon.Hand
+                            else -> PointerIcon.Default
+                        }
 
                         BoardCell(
                             pos = pos,
                             ballColor = ballColor,
                             orbSize = orbSize,
+                            pathDotSize = pathDotSize,
                             cellShape = cellShape,
                             isSelected = isSelected,
                             isSpawning = isSpawning,
                             isClearing = isClearing,
                             isShaking = isShaking,
+                            isHovered = isHovered,
+                            isPathStep = isPathStep,
+                            isHoverBlocked = isHoverBlocked,
+                            pointerIcon = pointerIcon,
+                            onHoverEnter = handleHoverEnter,
+                            onHoverExit = handleHoverExit,
                             onCellClick = onCellClick,
                             modifier = Modifier
                                 .weight(1f)
@@ -146,16 +211,32 @@ fun GameBoard(
     }
 }
 
+private data class HoverPreviewState(
+    val pathCells: Set<GridPos>,
+    val blockedPos: GridPos?,
+) {
+    companion object {
+        val EMPTY: HoverPreviewState = HoverPreviewState(emptySet(), null)
+    }
+}
+
 @Composable
 private fun BoardCell(
     pos: GridPos,
     ballColor: BallColor?,
     orbSize: Dp,
+    pathDotSize: Dp,
     cellShape: RoundedCornerShape,
     isSelected: Boolean,
     isSpawning: Boolean,
     isClearing: Boolean,
     isShaking: Boolean,
+    isHovered: Boolean,
+    isPathStep: Boolean,
+    isHoverBlocked: Boolean,
+    pointerIcon: PointerIcon,
+    onHoverEnter: (GridPos) -> Unit,
+    onHoverExit: (GridPos) -> Unit,
     onCellClick: (GridPos) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -184,6 +265,8 @@ private fun BoardCell(
 
     val backgroundColor = when {
         isSelected -> MaterialTheme.colorScheme.primaryContainer
+        isHoverBlocked -> boardColors.cellBlocked
+        isHovered && (ballColor != null || isPathStep) -> boardColors.cellHover
         (pos.row + pos.col) % 2 == 1 -> boardColors.cellAlt
         else -> boardColors.cellBg
     }
@@ -206,6 +289,18 @@ private fun BoardCell(
             .clip(cellShape)
             .background(backgroundColor)
             .border(BorderStroke(1.dp, borderColor), cellShape)
+            .pointerHoverIcon(pointerIcon)
+            .pointerInput(pos) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        when (event.type) {
+                            PointerEventType.Enter -> onHoverEnter(pos)
+                            PointerEventType.Exit -> onHoverExit(pos)
+                        }
+                    }
+                }
+            }
             .semantics {
                 contentDescription = cellDescription
                 selected = isSelected
@@ -220,6 +315,17 @@ private fun BoardCell(
                 isSelected = isSelected,
                 isSpawning = isSpawning,
                 isClearing = isClearing,
+            )
+        } else if (isPathStep) {
+            Box(
+                modifier = Modifier
+                    .size(pathDotSize)
+                    .clip(CircleShape)
+                    .background(
+                        MaterialTheme.colorScheme.primary.copy(
+                            alpha = if (isHovered) 0.85f else 0.45f,
+                        ),
+                    ),
             )
         }
     }
