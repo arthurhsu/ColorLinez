@@ -5,7 +5,9 @@ import kotlin.random.Random
 /** Pure Kotlin rules engine for ColorLinez. */
 object GameEngine {
     const val MIN_LINE_LENGTH: Int = 5
+    const val INITIAL_BALL_COUNT: Int = 5
     const val SPAWN_COUNT: Int = 3
+    private const val MAX_INITIAL_RETRIES: Int = 10
 
     private val ORTHOGONAL_DIRS: Array<IntArray> = arrayOf(
         intArrayOf(-1, 0),
@@ -103,6 +105,108 @@ object GameEngine {
 
         groups.sortBy { it.positions.first() }
         return groups
+    }
+
+    /**
+     * Generates a fresh 9×9 board with [INITIAL_BALL_COUNT] random balls and
+     * [SPAWN_COUNT] previewed upcoming colors. Guarantees no initial 5-in-a-row.
+     */
+    fun createInitialState(random: Random = Random.Default): InitialGameState {
+        var board = Board.EMPTY
+        var spawned: Set<GridPos> = emptySet()
+
+        repeat(MAX_INITIAL_RETRIES) {
+            val colors = drawRandomColors(INITIAL_BALL_COUNT, random)
+            val (candidateBoard, candidatePositions) = placeColorsRandomly(
+                board = Board.EMPTY,
+                colors = colors,
+                random = random,
+            )
+            board = candidateBoard
+            spawned = candidatePositions
+            if (findLineClearGroups(board).isEmpty()) {
+                return InitialGameState(
+                    board = board,
+                    spawnedPositions = spawned,
+                    nextColors = drawRandomColors(SPAWN_COUNT, random),
+                )
+            }
+        }
+
+        // Deterministic fallback: flip one ball in the remaining 5-in-a-row so the
+        // opening board is strictly guaranteed to contain zero qualifying lines.
+        val remainingGroup = findLineClearGroups(board).firstOrNull()
+        if (remainingGroup != null) {
+            val flipPos = remainingGroup.positions.first()
+            val allColors = BallColor.entries
+            val nextColor = allColors[(remainingGroup.color.ordinal + 1) % allColors.size]
+            board = board.withCell(flipPos, nextColor)
+        }
+
+        return InitialGameState(
+            board = board,
+            spawnedPositions = spawned,
+            nextColors = drawRandomColors(SPAWN_COUNT, random),
+        )
+    }
+
+    /**
+     * Places up to [SPAWN_COUNT] balls from [incomingColors] onto random empty cells,
+     * resolves any lucky 5+ line clears, refills 3 balls if a lucky clear empties the
+     * board, and evaluates game-over after lucky-clear resolution.
+     */
+    fun applyComputerSpawn(
+        board: Board,
+        incomingColors: List<BallColor>,
+        random: Random = Random.Default,
+    ): SpawnResult {
+        require(incomingColors.size == SPAWN_COUNT) {
+            "Expected $SPAWN_COUNT incoming colors, got ${incomingColors.size}"
+        }
+        val toPlace = incomingColors.take(minOf(SPAWN_COUNT, board.emptyCount))
+        val (boardAfterSpawn, spawnedPositions) = placeColorsRandomly(
+            board = board,
+            colors = toPlace,
+            random = random,
+        )
+        val nextColors = drawRandomColors(SPAWN_COUNT, random)
+
+        val luckyClearGroups = findLineClearGroups(boardAfterSpawn)
+        val boardAfterLuckyClears = clearGroups(boardAfterSpawn, luckyClearGroups)
+        val totalLuckyPoints = luckyClearGroups.sumOf { it.points }
+
+        if (luckyClearGroups.isNotEmpty() && boardAfterLuckyClears.isEmpty) {
+            val (refilledBoard, refillPositions) = placeColorsRandomly(
+                board = boardAfterLuckyClears,
+                colors = nextColors,
+                random = random,
+            )
+            return SpawnResult(
+                boardAfterSpawn = boardAfterSpawn,
+                spawnedPositions = spawnedPositions,
+                nextColors = nextColors,
+                luckyClearGroups = luckyClearGroups,
+                boardAfterLuckyClears = boardAfterLuckyClears,
+                totalLuckyPoints = totalLuckyPoints,
+                emptyBoardRefillPositions = refillPositions,
+                finalBoard = refilledBoard,
+                finalNextColors = drawRandomColors(SPAWN_COUNT, random),
+                isGameOver = false,
+            )
+        }
+
+        return SpawnResult(
+            boardAfterSpawn = boardAfterSpawn,
+            spawnedPositions = spawnedPositions,
+            nextColors = nextColors,
+            luckyClearGroups = luckyClearGroups,
+            boardAfterLuckyClears = boardAfterLuckyClears,
+            totalLuckyPoints = totalLuckyPoints,
+            emptyBoardRefillPositions = emptySet(),
+            finalBoard = boardAfterLuckyClears,
+            finalNextColors = nextColors,
+            isGameOver = boardAfterLuckyClears.isFull,
+        )
     }
 
     /**
